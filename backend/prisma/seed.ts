@@ -1,50 +1,12 @@
 import { PrismaClient, ItemCondition, ItemStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { CATEGORIES } from "./seed-data";
 
 const prisma = new PrismaClient();
 
 function days(n: number): Date {
   return new Date(Date.now() + n * 24 * 60 * 60 * 1000);
 }
-
-const CATEGORIES = [
-  {
-    name: "Sports Equipment",
-    slug: "sports",
-    icon: "sports",
-    description: "Balls, nets, rackets, jerseys and other athletic gear.",
-  },
-  {
-    name: "Laboratory Equipment",
-    slug: "laboratory",
-    icon: "laboratory",
-    description: "Microscopes, glassware, meters and scientific tools.",
-  },
-  {
-    name: "AV/Multimedia Equipment",
-    slug: "av-multimedia",
-    icon: "av-multimedia",
-    description: "Projectors, cameras, microphones and speakers.",
-  },
-  {
-    name: "Computer/IT Equipment",
-    slug: "computer-it",
-    icon: "computer-it",
-    description: "Laptops, tablets, cables and peripherals.",
-  },
-  {
-    name: "Musical Instruments",
-    slug: "musical-instruments",
-    icon: "musical-instruments",
-    description: "Guitars, keyboards, violins and more.",
-  },
-  {
-    name: "Event/Facility Equipment",
-    slug: "event-facility",
-    icon: "event-facility",
-    description: "Tables, chairs, tents and sound systems.",
-  },
-];
 
 const ITEMS: Array<{
   code: string;
@@ -368,17 +330,16 @@ async function main() {
   const passwordHash = await bcrypt.hash("Password123!", 10);
 
   const admin = await prisma.user.upsert({
-    where: { email: "admin@school.edu" },
+    where: { email: "admin@my.cspc.edu.ph" },
     update: {
       name: "Avery Admin",
-      passwordHash,
       role: "ADMIN",
       status: "ACTIVE",
       department: "IT Services",
     },
     create: {
       name: "Avery Admin",
-      email: "admin@school.edu",
+      email: "admin@my.cspc.edu.ph",
       passwordHash,
       role: "ADMIN",
       status: "ACTIVE",
@@ -386,17 +347,16 @@ async function main() {
     },
   });
   const student = await prisma.user.upsert({
-    where: { email: "maria.student@school.edu" },
+    where: { email: "maria.student@my.cspc.edu.ph" },
     update: {
       name: "Maria Santos",
-      passwordHash,
       role: "STUDENT",
       status: "ACTIVE",
       department: "Computer Science",
     },
     create: {
       name: "Maria Santos",
-      email: "maria.student@school.edu",
+      email: "maria.student@my.cspc.edu.ph",
       passwordHash,
       role: "STUDENT",
       status: "ACTIVE",
@@ -404,10 +364,9 @@ async function main() {
     },
   });
   const faculty = await prisma.user.upsert({
-    where: { email: "david.faculty@school.edu" },
+    where: { email: "david.faculty@my.cspc.edu.ph" },
     update: {
       name: "Dr. David Cruz",
-      passwordHash,
       role: "FACULTY",
       status: "ACTIVE",
       department: "Biology",
@@ -415,7 +374,7 @@ async function main() {
     },
     create: {
       name: "Dr. David Cruz",
-      email: "david.faculty@school.edu",
+      email: "david.faculty@my.cspc.edu.ph",
       passwordHash,
       role: "FACULTY",
       status: "ACTIVE",

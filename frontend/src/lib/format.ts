@@ -31,6 +31,7 @@ export const loanStatusTone: Record<string, string> = {
   BORROWED: 'purple',
   RETURNED: 'green',
   OVERDUE: 'red',
+  EXPIRED: 'red',
 }
 
 export const reservationStatusTone: Record<string, string> = {

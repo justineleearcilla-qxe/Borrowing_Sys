@@ -53,12 +53,16 @@ export default function AdminInventory() {
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<Item | null>(null)
   const [creating, setCreating] = useState(false)
+  const [formError, setFormError] = useState('')
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [historyItem, setHistoryItem] = useState<Item | null>(null)
   const [history, setHistory] = useState<ItemLoanHistory | null>(null)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
+  const [deletingItem, setDeletingItem] = useState<Item | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   function load() {
@@ -82,10 +86,14 @@ export default function AdminInventory() {
 
   function openCreate() {
     setForm({ ...EMPTY_FORM, categoryId: categories[0] ? String(categories[0].id) : '' })
+    setFormError('')
+    if (fileRef.current) fileRef.current.value = ''
     setCreating(true)
   }
 
   function openEdit(item: Item) {
+    setFormError('')
+    if (fileRef.current) fileRef.current.value = ''
     setForm({
       name: item.name,
       categoryId: String(item.categoryId),
@@ -102,7 +110,7 @@ export default function AdminInventory() {
 
   async function save() {
     setSaving(true)
-    setError('')
+    setFormError('')
     try {
       const payload = {
         name: form.name,
@@ -115,42 +123,52 @@ export default function AdminInventory() {
         status: form.status,
         description: form.description || undefined,
       }
-      if (editing) await api.put(`/items/${editing.id}`, payload)
-      else await api.post('/items', payload)
+      let savedItem: Item
+      if (editing) {
+        const response = await api.put<Item>(`/items/${editing.id}`, payload)
+        savedItem = response.data
+      } else {
+        const response = await api.post<Item>('/items', payload)
+        savedItem = response.data
+      }
+
+      const photo = fileRef.current?.files?.[0]
+      if (photo) {
+        const fd = new FormData()
+        fd.append('image', photo)
+        try {
+          await api.post<Item>(`/items/${savedItem.id}/image`, fd)
+        } catch (e) {
+          setEditing(savedItem)
+          setCreating(false)
+          setFormError(`Item details were saved, but the photo could not be uploaded: ${apiErrorMessage(e)} Select the photo and save again to retry.`)
+          load()
+          return
+        }
+      }
       setEditing(null)
       setCreating(false)
+      if (fileRef.current) fileRef.current.value = ''
       load()
     } catch (e) {
-      setError(apiErrorMessage(e))
+      setFormError(apiErrorMessage(e))
     } finally {
       setSaving(false)
     }
   }
 
-  async function remove(item: Item) {
-    if (!window.confirm(`Delete "${item.name}" (${item.code})? This cannot be undone.`)) return
+  async function confirmDelete() {
+    if (!deletingItem) return
+    setDeleting(true)
+    setDeleteError('')
     try {
-      await api.delete(`/items/${item.id}`)
+      await api.delete(`/items/${deletingItem.id}`)
+      setDeletingItem(null)
       load()
     } catch (e) {
-      setError(apiErrorMessage(e))
-    }
-  }
-
-  async function uploadImage() {
-    if (!editing || !fileRef.current?.files?.[0]) return
-    setSaving(true)
-    setError('')
-    try {
-      const fd = new FormData()
-      fd.append('image', fileRef.current.files[0])
-      const res = await api.post<Item>(`/items/${editing.id}/image`, fd)
-      setEditing(res.data)
-      load()
-    } catch (e) {
-      setError(apiErrorMessage(e))
+      setDeleteError(apiErrorMessage(e))
     } finally {
-      setSaving(false)
+      setDeleting(false)
     }
   }
 
@@ -259,7 +277,10 @@ export default function AdminInventory() {
                         <Button
                           variant="danger"
                           size="sm"
-                          onClick={() => remove(item)}
+                          onClick={() => {
+                            setDeleteError('')
+                            setDeletingItem(item)
+                          }}
                           aria-label={`Delete ${item.name}`}
                           title="Delete"
                         >
@@ -278,6 +299,7 @@ export default function AdminInventory() {
       <Modal
         open={creating || Boolean(editing)}
         onClose={() => {
+          if (saving) return
           setCreating(false)
           setEditing(null)
         }}
@@ -288,6 +310,7 @@ export default function AdminInventory() {
           <>
             <Button
               variant="secondary"
+              disabled={saving}
               onClick={() => {
                 setCreating(false)
                 setEditing(null)
@@ -295,12 +318,13 @@ export default function AdminInventory() {
             >
               Cancel
             </Button>
-            <Button onClick={save} disabled={saving}>
+            <Button onClick={() => void save()} disabled={saving}>
               {saving ? 'Saving...' : 'Save item'}
             </Button>
           </>
         }
       >
+        {formError && <Alert tone="error">{formError}</Alert>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Name">
             <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="e.g. HD Projector" />
@@ -360,20 +384,52 @@ export default function AdminInventory() {
               <Textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
             </Field>
           </div>
-          {editing && (
+          {(editing || creating) && (
             <div className="sm:col-span-2">
               <Field label="Photo">
                 <div className="flex flex-wrap items-center gap-3">
                   <input ref={fileRef} type="file" accept="image/*" className="input cursor-pointer py-1.5 file:mr-3 file:rounded-md file:border-0 file:bg-primary-800 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-primary-700" />
-                  <Button variant="secondary" size="sm" onClick={uploadImage} disabled={saving}>
-                    Upload
-                  </Button>
                 </div>
-                <p className="mt-1 text-xs text-slate-400">JPG/PNG up to 5MB.</p>
+                <p className="mt-1 text-xs text-slate-400">
+                  JPG/PNG up to 5 MB. The photo will upload when you save the item.
+                </p>
               </Field>
             </div>
           )}
         </div>
+      </Modal>
+
+      <Modal
+        open={deletingItem !== null}
+        onClose={() => {
+          if (!deleting) setDeletingItem(null)
+        }}
+        title="Delete inventory item?"
+        showCloseButton={false}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={deleting}
+              onClick={() => setDeletingItem(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={deleting || deletingItem === null}
+              onClick={() => void confirmDelete()}
+            >
+              {deleting ? 'Deleting...' : 'Delete item'}
+            </Button>
+          </>
+        }
+      >
+        {deleteError && <Alert tone="error">{deleteError}</Alert>}
+        <p className="text-sm text-slate-600">
+          Delete <span className="font-semibold text-slate-900">{deletingItem?.name}</span>
+          {deletingItem && <span> ({deletingItem.code})</span>}? This action cannot be undone.
+        </p>
       </Modal>
 
       <Modal

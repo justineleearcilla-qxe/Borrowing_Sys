@@ -38,6 +38,7 @@ enum RequestStatus {
   BORROWED
   RETURNED
   OVERDUE
+  EXPIRED
 }
 
 // Lifecycle of an equipment reservation:
@@ -45,7 +46,7 @@ enum RequestStatus {
 //   APPROVED  -> staff accepted it, slot is held for the pickup date
 //   REJECTED  -> staff declined it (or it failed conflict re-check on approve)
 //   CANCELLED -> borrower withdrew their own pending request
-//   EXPIRED   -> not picked up within RESERVATION_GRACE_DAYS after the pickup date
+//   EXPIRED   -> pending for 3 days without a decision, or not picked up within the grace period
 //   COMPLETED -> collected at the desk and converted into a Loan
 enum ReservationStatus {
   PENDING

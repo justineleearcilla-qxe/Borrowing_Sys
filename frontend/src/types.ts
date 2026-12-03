@@ -1,6 +1,6 @@
 export type Role = 'STUDENT' | 'FACULTY' | 'ADMIN'
 export type UserStatus = 'PENDING' | 'ACTIVE' | 'INACTIVE'
-export type LoanStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'BORROWED' | 'RETURNED' | 'OVERDUE'
+export type LoanStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'BORROWED' | 'RETURNED' | 'OVERDUE' | 'EXPIRED'
 export type ReservationStatus =
   | 'PENDING'
   | 'APPROVED'

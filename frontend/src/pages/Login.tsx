@@ -56,7 +56,7 @@ export default function Login() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@school.edu"
+              placeholder="you@my.cspc.edu.ph"
               required
               autoFocus
             />

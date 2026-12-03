@@ -65,9 +65,7 @@ function LoanRow({
   const due = isDueSoon(loan.status, loan.returnDate);
   const overdue = loan.status === "OVERDUE";
   return (
-    <div
-      className={`px-4 py-4 sm:px-5 ${overdue ? "border-l-4 border-l-red-600" : due ? "border-l-4 border-l-amber-400" : ""}`}
-    >
+    <div className="px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <Link
@@ -182,11 +180,11 @@ export default function MyLoans() {
   }
 
   const active = useMemo(
-    () => loans.filter((l) => !["RETURNED", "REJECTED"].includes(l.status)),
+    () => loans.filter((l) => !["RETURNED", "REJECTED", "EXPIRED"].includes(l.status)),
     [loans],
   );
   const history = useMemo(
-    () => loans.filter((l) => ["RETURNED", "REJECTED"].includes(l.status)),
+    () => loans.filter((l) => ["RETURNED", "REJECTED", "EXPIRED"].includes(l.status)),
     [loans],
   );
   const shown = tab === "active" ? active : history;

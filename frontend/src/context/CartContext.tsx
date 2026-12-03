@@ -65,7 +65,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [lines]);
 
   const add = useCallback((item: Item, quantity = 1) => {
-    const max = Math.max(1, item.availableQuantity);
+    const max = Math.max(1, item.totalQuantity);
     setLines((prev) => {
       const existing = prev.find((l) => l.itemId === item.id);
       if (existing) {

@@ -1,6 +1,6 @@
 import { NotificationType } from "@prisma/client";
 import { prisma } from "../lib/prisma";
-import { measureHold } from "./hold";
+import { lockItemForHold, measureHold } from "./hold";
 import { sendMail } from "./mailer";
 import { endOfDay, prettyDate, startOfDay } from "../utils/validate";
 
@@ -58,38 +58,56 @@ export async function releaseSlot(itemId: number): Promise<void> {
  * two concurrent release events can never hand the same entry to two people.
  */
 export async function processWaitlistForItem(itemId: number): Promise<void> {
-  const now = new Date();
-  const item = await prisma.item.findUnique({ where: { id: itemId } });
-  if (!item || item.status !== "AVAILABLE") return;
+  const result = await prisma.$transaction(async (tx) => {
+    await lockItemForHold(tx, itemId);
+    const now = new Date();
+    const item = await tx.item.findUnique({ where: { id: itemId } });
+    if (!item || item.status !== "AVAILABLE") return null;
 
-  // A window whose pickup day has passed can never be claimed.
-  await prisma.waitlistEntry.updateMany({
-    where: { itemId, status: "WAITING", wantedDate: { lt: startOfDay(now) } },
-    data: { status: "EXPIRED" },
-  });
-
-  const queue = await prisma.waitlistEntry.findMany({
-    where: { itemId, status: "WAITING" },
-    include: { user: true },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  });
-
-  for (const entry of queue) {
-    const hold = await measureHold(itemId, entry.wantedDate, endOfDay(entry.wantedReturn));
-    if (hold.units + entry.quantity > item.totalQuantity) continue;
-
-    const offerUntil = new Date(now.getTime() + OFFER_HOURS * HOUR_MS);
-    const taken = await prisma.waitlistEntry.updateMany({
-      where: { id: entry.id, status: "WAITING" },
-      data: { status: "OFFERED", offeredAt: now, offerExpiresAt: offerUntil },
+    await tx.waitlistEntry.updateMany({
+      where: {
+        itemId,
+        status: "WAITING",
+        wantedDate: { lt: startOfDay(now) },
+      },
+      data: { status: "EXPIRED" },
     });
-    if (taken.count !== 1) continue; // another release event got there first
 
+    const queue = await tx.waitlistEntry.findMany({
+      where: { itemId, status: "WAITING" },
+      include: { user: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const offered: Array<{
+      entry: (typeof queue)[number];
+      offerUntil: Date;
+    }> = [];
+    for (const entry of queue) {
+      const hold = await measureHold(
+        itemId,
+        entry.wantedDate,
+        endOfDay(entry.wantedReturn),
+        { client: tx, now },
+      );
+      if (hold.units + entry.quantity > item.totalQuantity) continue;
+
+      const offerUntil = new Date(now.getTime() + OFFER_HOURS * HOUR_MS);
+      const taken = await tx.waitlistEntry.updateMany({
+        where: { id: entry.id, status: "WAITING" },
+        data: { status: "OFFERED", offeredAt: now, offerExpiresAt: offerUntil },
+      });
+      if (taken.count === 1) offered.push({ entry, offerUntil });
+    }
+    return { item, offered };
+  });
+  if (!result) return;
+
+  for (const { entry, offerUntil } of result.offered) {
     await notify(
       entry.user,
       "WAITLIST_OFFER",
-      `A slot opened up for ${item.name}`,
-      `Dear ${entry.user.name},\n\nA reservation window opened up for "${item.name}" (${item.code}) from ${prettyDate(entry.wantedDate)} to ${prettyDate(entry.wantedReturn)} x${entry.quantity}.\n\nThe slot is held for you for the next ${OFFER_HOURS} hours - claim it from My Reservations before ${prettyDate(offerUntil)} (${offerUntil.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}) or it passes to the next person in line.\n\nEquipment Desk`,
+      `A slot opened up for ${result.item.name}`,
+      `Dear ${entry.user.name},\n\nA reservation window opened up for "${result.item.name}" (${result.item.code}) from ${prettyDate(entry.wantedDate)} to ${prettyDate(entry.wantedReturn)} x${entry.quantity}.\n\nThe slot is held for you for the next ${OFFER_HOURS} hours - claim it from My Reservations before ${prettyDate(offerUntil)} (${offerUntil.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}) or it passes to the next person in line.\n\nEquipment Desk`,
       "/my-reservations",
     );
   }
@@ -103,36 +121,73 @@ export async function processWaitlistForItem(itemId: number): Promise<void> {
  * Returns how many offers expired so the maintenance endpoint can report it.
  */
 export async function expireStaleOffers(now: Date = new Date()): Promise<number> {
-  await prisma.waitlistEntry.updateMany({
-    where: { status: "WAITING", wantedDate: { lt: startOfDay(now) } },
-    data: { status: "EXPIRED" },
-  });
-
   const stale = await prisma.waitlistEntry.findMany({
     where: { status: "OFFERED", offerExpiresAt: { lt: now } },
-    select: { id: true, itemId: true, userId: true },
+    select: { itemId: true },
+    distinct: ["itemId"],
   });
   if (stale.length === 0) return 0;
 
-  for (const entry of stale) {
-    const expired = await prisma.waitlistEntry.updateMany({
-      where: { id: entry.id, status: "OFFERED" },
-      data: { status: "EXPIRED" },
+  const expiredEntries: Array<{
+    itemId: number;
+    user: NotifyTarget;
+  }> = [];
+  for (const { itemId } of stale) {
+    const expiredForItem = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, itemId);
+      await tx.waitlistEntry.updateMany({
+        where: {
+          itemId,
+          status: "WAITING",
+          wantedDate: { lt: startOfDay(now) },
+        },
+        data: { status: "EXPIRED" },
+      });
+      const candidates = await tx.waitlistEntry.findMany({
+        where: {
+          itemId,
+          status: "OFFERED",
+          offerExpiresAt: { lt: now },
+        },
+        include: { user: true },
+      });
+      const expired: typeof expiredEntries = [];
+      for (const entry of candidates) {
+        const updated = await tx.waitlistEntry.updateMany({
+          where: {
+            id: entry.id,
+            status: "OFFERED",
+            offerExpiresAt: { lt: now },
+          },
+          data: { status: "EXPIRED" },
+        });
+        if (updated.count === 1) {
+          expired.push({
+            itemId,
+            user: {
+              id: entry.user.id,
+              name: entry.user.name,
+              email: entry.user.email,
+            },
+          });
+        }
+      }
+      return expired;
     });
-    if (expired.count !== 1) continue; // claimed in the same instant - keep it
+    expiredEntries.push(...expiredForItem);
+  }
 
-    const user = await prisma.user.findUnique({ where: { id: entry.userId } });
-    if (!user) continue;
+  for (const entry of expiredEntries) {
     await notify(
-      user,
+      entry.user,
       "WAITLIST_MISSED",
       "A waitlist offer expired",
-      `Dear ${user.name},\n\nYour ${OFFER_HOURS}-hour hold on a waitlist slot lapsed without being claimed, so the slot has moved to the next person in line.\n\nYou can rejoin the queue from the item's page if you still need it.\n\nEquipment Desk`,
+      `Dear ${entry.user.name},\n\nYour ${OFFER_HOURS}-hour hold on a waitlist slot lapsed without being claimed, so the slot has moved to the next person in line.\n\nYou can rejoin the queue from the item's page if you still need it.\n\nEquipment Desk`,
       "/my-reservations",
     );
   }
-
-  const itemIds = [...new Set(stale.map((s) => s.itemId))];
-  for (const itemId of itemIds) await releaseSlot(itemId);
-  return stale.length;
+  for (const itemId of new Set(expiredEntries.map((entry) => entry.itemId))) {
+    await releaseSlot(itemId);
+  }
+  return expiredEntries.length;
 }

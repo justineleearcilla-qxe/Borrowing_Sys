@@ -87,8 +87,7 @@ function LoanActions({
 }
 
 export default function AdminCheckoutDesk() {
-  const searchPlaceholder =
-    "Search item name, item code, or borrower name...";
+  const searchPlaceholder = "Search item, code, or borrower";
   const [todayLoans, setTodayLoans] = useState<Loan[]>([]);
   const [todayReservations, setTodayReservations] = useState<Reservation[]>([]);
   const [todayLoading, setTodayLoading] = useState(true);
@@ -383,14 +382,14 @@ export default function AdminCheckoutDesk() {
         <CardHeader
           title="Find an item or borrower"
           actions={
-            <div className="w-full sm:w-auto">
+            <div className="w-full sm:w-auto sm:max-w-full sm:flex-none">
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={searchPlaceholder}
                 aria-label="Search by item name, item code, or borrower name"
                 style={{
-                  width: `min(100%, ${searchPlaceholder.length}ch)`,
+                  width: `min(100%, ${searchPlaceholder.length + 4}ch)`,
                 }}
               />
             </div>

@@ -172,7 +172,7 @@ export default function Cart() {
                         </Select>
                       </label>
                       <span className="text-xs text-slate-400">
-                        {l.maxQty} available when added
+                        Stock limit: {l.maxQty}
                       </span>
                     </div>
                   </div>
@@ -254,7 +254,8 @@ export default function Cart() {
                 </Button>
                 <p className="text-xs text-slate-400">
                   All items are submitted together for approval. If any item is
-                  unavailable, nothing is submitted.{" "}
+                  unavailable for these dates, nothing is submitted. Availability
+                  is rechecked when you submit.{" "}
                   {form.dateNeeded && form.returnDate
                     ? `Window: ${formatDate(form.dateNeeded)} - ${formatDate(form.returnDate)}.`
                     : ""}

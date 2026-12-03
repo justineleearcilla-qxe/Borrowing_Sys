@@ -14,5 +14,10 @@
     "resolveJsonModule": true,
     "sourceMap": true
   },
-  "include": ["src", "prisma/seed.ts"]
+  "include": [
+    "src",
+    "prisma/seed.ts",
+    "prisma/seed-admin.ts",
+    "prisma/seed-data.ts"
+  ]
 }

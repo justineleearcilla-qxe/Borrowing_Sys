@@ -124,9 +124,109 @@ router.get(
   asyncHandler(async (_req, res) => res.json(await buildDamageLoss()))
 )
 
-function styleHeaderRow(row: ExcelJS.Row) {
-  row.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 }
-  row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } }
+interface ReportColumn {
+  header: string
+  key: string
+  width: number
+  numFmt?: string
+  alignment?: 'left' | 'center' | 'right'
+}
+
+const summaryLabels: Record<keyof Awaited<ReturnType<typeof buildSummary>>, string> = {
+  totalItems: 'Total items',
+  totalUsers: 'Total users',
+  totalCategories: 'Total categories',
+  pendingRequests: 'Pending requests',
+  approvedRequests: 'Approved requests',
+  borrowedCount: 'Currently borrowed',
+  overdueCount: 'Overdue loans',
+  returnedCount: 'Returned loans',
+  rejectedCount: 'Rejected requests',
+  damagedItems: 'Damaged items',
+  lostLoans: 'Lost loans',
+}
+
+function addReportSheet(
+  workbook: ExcelJS.Workbook,
+  name: string,
+  title: string,
+  generatedAt: Date,
+  columns: ReportColumn[],
+  rows: Array<Record<string, string | number | Date | null>>
+) {
+  const sheet = workbook.addWorksheet(name)
+  sheet.columns = columns.map(({ key, width }) => ({ key, width }))
+  sheet.views = [{ state: 'frozen', ySplit: 4, topLeftCell: 'A5', showGridLines: false }]
+  sheet.pageSetup = {
+    orientation: 'landscape',
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+    printTitlesRow: '1:4',
+    margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
+  }
+  sheet.headerFooter.oddFooter = '&LCollege Equipment Borrowing System&CPage &P of &N'
+  sheet.mergeCells(1, 1, 1, columns.length)
+  sheet.mergeCells(2, 1, 2, columns.length)
+
+  const titleCell = sheet.getCell(1, 1)
+  titleCell.value = title
+  titleCell.font = { name: 'Calibri', size: 18, bold: true, color: { argb: 'FFFFFFFF' } }
+  titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } }
+  titleCell.alignment = { vertical: 'middle' }
+  sheet.getRow(1).height = 36
+
+  const subtitleCell = sheet.getCell(2, 1)
+  subtitleCell.value = `College Equipment Borrowing System  |  Generated ${generatedAt.toLocaleString()}`
+  subtitleCell.font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } }
+  subtitleCell.alignment = { vertical: 'middle' }
+  sheet.getRow(2).height = 22
+  sheet.getRow(3).height = 8
+
+  const header = sheet.addRow(columns.map((column) => column.header))
+  header.height = 24
+  header.eachCell((cell) => {
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } }
+    cell.alignment = { vertical: 'middle', wrapText: true }
+    cell.border = { bottom: { style: 'thin', color: { argb: 'FF1E3A8A' } } }
+  })
+
+  if (rows.length === 0) {
+    sheet.addRow({ [columns[0].key]: 'No records available' })
+  } else {
+    rows.forEach((row) => sheet.addRow(row))
+  }
+
+  for (let rowNumber = 5; rowNumber <= sheet.rowCount; rowNumber += 1) {
+    const row = sheet.getRow(rowNumber)
+    row.height = 21
+    columns.forEach((column, index) => {
+      const cell = row.getCell(index + 1)
+      cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1F2937' } }
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: column.alignment ?? (column.numFmt ? 'right' : 'left'),
+        wrapText: true,
+      }
+      if (column.numFmt) cell.numFmt = column.numFmt
+      if (rowNumber % 2 === 0) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } }
+      }
+      cell.border = { bottom: { style: 'hair', color: { argb: 'FFE2E8F0' } } }
+      if (column.key === 'outcome' || column.key === 'condition') {
+        const value = String(cell.value ?? '')
+        if (value === 'LOST' || value === 'DAMAGED') {
+          cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB45309' } }
+        }
+      }
+    })
+  }
+
+  sheet.autoFilter = {
+    from: { row: 4, column: 1 },
+    to: { row: 4, column: columns.length },
+  }
 }
 
 router.get(
@@ -134,6 +234,7 @@ router.get(
   requireAuth,
   requireAdmin,
   asyncHandler(async (_req, res) => {
+    const generatedAt = new Date()
     const [summary, mostBorrowed, byDepartment, damageLoss] = await Promise.all([
       buildSummary(),
       buildMostBorrowed(),
@@ -143,53 +244,86 @@ router.get(
 
     const wb = new ExcelJS.Workbook()
     wb.creator = 'College Equipment Borrowing System'
-    wb.created = new Date()
+    wb.created = generatedAt
+    wb.modified = generatedAt
+    wb.subject = 'Equipment borrowing activity and inventory incidents'
+    wb.title = 'Equipment Borrowing Report'
 
-    const summarySheet = wb.addWorksheet('Summary')
-    summarySheet.columns = [
-      { header: 'Metric', key: 'metric', width: 32 },
-      { header: 'Value', key: 'value', width: 14 },
-    ]
-    styleHeaderRow(summarySheet.getRow(1))
-    Object.entries(summary).forEach(([metric, value]) => {
-      summarySheet.addRow({ metric: metric.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()), value })
-    })
+    addReportSheet(
+      wb,
+      'Summary',
+      'Equipment Borrowing Report',
+      generatedAt,
+      [
+        { header: 'Metric', key: 'metric', width: 34 },
+        { header: 'Value', key: 'value', width: 16, numFmt: '#,##0' },
+      ],
+      Object.entries(summary).map(([metric, value]) => ({ metric: summaryLabels[metric as keyof typeof summaryLabels], value }))
+    )
 
-    const itemsSheet = wb.addWorksheet('Most Borrowed')
-    itemsSheet.columns = [
-      { header: 'Code', key: 'code', width: 12 },
-      { header: 'Item', key: 'name', width: 34 },
-      { header: 'Category', key: 'category', width: 26 },
-      { header: 'Times Borrowed', key: 'timesBorrowed', width: 16 },
-      { header: 'Units Borrowed', key: 'units', width: 16 },
-    ]
-    styleHeaderRow(itemsSheet.getRow(1))
-    itemsSheet.addRows(mostBorrowed)
+    addReportSheet(
+      wb,
+      'Most Borrowed',
+      'Most Borrowed Items',
+      generatedAt,
+      [
+        { header: 'Code', key: 'code', width: 16 },
+        { header: 'Item', key: 'name', width: 36 },
+        { header: 'Category', key: 'category', width: 26 },
+        { header: 'Times Borrowed', key: 'timesBorrowed', width: 18, numFmt: '#,##0' },
+        { header: 'Units Borrowed', key: 'units', width: 18, numFmt: '#,##0' },
+      ],
+      mostBorrowed
+    )
 
-    const deptSheet = wb.addWorksheet('By Department')
-    deptSheet.columns = [
-      { header: 'Department', key: 'department', width: 30 },
-      { header: 'Requests', key: 'requests', width: 12 },
-      { header: 'Units Borrowed', key: 'units', width: 16 },
-    ]
-    styleHeaderRow(deptSheet.getRow(1))
-    deptSheet.addRows(byDepartment)
+    addReportSheet(
+      wb,
+      'By Department',
+      'Borrowing Frequency per Department',
+      generatedAt,
+      [
+        { header: 'Department', key: 'department', width: 36 },
+        { header: 'Requests', key: 'requests', width: 16, numFmt: '#,##0' },
+        { header: 'Units Borrowed', key: 'units', width: 20, numFmt: '#,##0' },
+      ],
+      byDepartment
+    )
 
-    const incidentSheet = wb.addWorksheet('Damage & Loss')
-    incidentSheet.columns = [
-      { header: 'Loan ID', key: 'id', width: 10 },
-      { header: 'Item', key: 'itemName', width: 34 },
-      { header: 'Borrower', key: 'borrower', width: 24 },
-      { header: 'Outcome', key: 'outcome', width: 12 },
-      { header: 'Returned At', key: 'returnedAt', width: 22 },
-    ]
-    styleHeaderRow(incidentSheet.getRow(1))
-    incidentSheet.addRows(
-      damageLoss.incidents.map((i) => ({ ...i, returnedAt: i.returnedAt ? new Date(i.returnedAt).toLocaleString() : '' }))
+    addReportSheet(
+      wb,
+      'Damage & Loss',
+      'Damage & Loss Incidents',
+      generatedAt,
+      [
+        { header: 'Loan ID', key: 'id', width: 12, numFmt: '#,##0' },
+        { header: 'Item', key: 'itemName', width: 34 },
+        { header: 'Borrower', key: 'borrower', width: 26 },
+        { header: 'Borrower Email', key: 'borrowerEmail', width: 34 },
+        { header: 'Outcome', key: 'outcome', width: 14 },
+        { header: 'Returned At', key: 'returnedAt', width: 24, numFmt: 'mmm d, yyyy h:mm AM/PM' },
+      ],
+      damageLoss.incidents.map((incident) => ({
+        ...incident,
+        returnedAt: incident.returnedAt ? new Date(incident.returnedAt) : null,
+      }))
+    )
+
+    addReportSheet(
+      wb,
+      'Damaged Inventory',
+      'Items Currently Flagged as Damaged',
+      generatedAt,
+      [
+        { header: 'Code', key: 'code', width: 18 },
+        { header: 'Item', key: 'name', width: 36 },
+        { header: 'Category', key: 'categoryName', width: 28 },
+        { header: 'Condition', key: 'condition', width: 16 },
+      ],
+      damageLoss.damagedItems
     )
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="equipment-report-${new Date().toISOString().slice(0, 10)}.xlsx"`)
+    res.setHeader('Content-Disposition', `attachment; filename="equipment-report-${generatedAt.toISOString().slice(0, 10)}.xlsx"`)
     await wb.xlsx.write(res)
     res.end()
   })
@@ -200,6 +334,7 @@ router.get(
   requireAuth,
   requireAdmin,
   asyncHandler(async (_req, res) => {
+    const generatedAt = new Date()
     const [summary, mostBorrowed, byDepartment, damageLoss] = await Promise.all([
       buildSummary(),
       buildMostBorrowed(),
@@ -207,75 +342,176 @@ router.get(
       buildDamageLoss(),
     ])
 
-    const doc = new PDFDocument({ size: 'A4', margin: 40 })
+    const doc = new PDFDocument({
+      size: 'A4',
+      layout: 'landscape',
+      margins: { top: 40, bottom: 48, left: 36, right: 36 },
+      bufferPages: true,
+      info: {
+        Title: 'Equipment Borrowing Report',
+        Author: 'College Equipment Borrowing System',
+        Subject: 'Borrowing activity and inventory incidents',
+      },
+    })
     res.setHeader('Content-Type', 'application/pdf')
-    res.setHeader('Content-Disposition', `attachment; filename="equipment-report-${new Date().toISOString().slice(0, 10)}.pdf"`)
+    res.setHeader('Content-Disposition', `attachment; filename="equipment-report-${generatedAt.toISOString().slice(0, 10)}.pdf"`)
     doc.pipe(res)
 
     const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right
+    const contentBottom = () => doc.page.height - doc.page.margins.bottom
+    const columns = (headers: string[], ratios: number[], alignments?: Array<'left' | 'center' | 'right'>) =>
+      headers.map((header, index) => ({
+        header,
+        width: (ratios[index] / ratios.reduce((sum, ratio) => sum + ratio, 0)) * pageWidth,
+        alignment: alignments?.[index] ?? 'left',
+      }))
 
-    const heading = (text: string) => {
-      if (doc.y > doc.page.height - doc.page.margins.bottom - 60) doc.addPage()
-      doc.moveDown(1)
-      doc.font('Helvetica-Bold').fontSize(13).fillColor('#1e3a8a').text(text)
-      doc.moveDown(0.3)
-    }
-
-    const table = (headers: string[], rows: string[][], widths: number[]) => {
-      const scale = pageWidth / widths.reduce((a, b) => a + b, 0)
-      const w = widths.map((x) => x * scale)
-      const drawRow = (cells: string[], bold: boolean) => {
-        if (doc.y > doc.page.height - doc.page.margins.bottom - 24) doc.addPage()
+    const drawTable = (
+      tableColumns: ReturnType<typeof columns>,
+      rows: Array<Array<string | number | null>>,
+      emptyMessage: string
+    ) => {
+      const headerHeight = 28
+      const drawHeader = () => {
         const y = doc.y
+        doc.save()
+        doc.rect(doc.page.margins.left, y, pageWidth, headerHeight).fill('#1e3a8a')
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#ffffff')
         let x = doc.page.margins.left
-        doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9).fillColor('#111827')
-        cells.forEach((cell, i) => {
-          doc.text(cell, x, y, { width: w[i], lineBreak: false, ellipsis: true })
-          x += w[i]
+        tableColumns.forEach((column) => {
+          doc.text(column.header, x + 7, y + 8, {
+            width: column.width - 14,
+            height: headerHeight - 10,
+            align: column.alignment,
+            ellipsis: true,
+          })
+          x += column.width
         })
-        doc.y = y + 16
-        doc.moveTo(doc.page.margins.left, doc.y - 4)
-          .lineTo(doc.page.margins.left + pageWidth, doc.y - 4)
-          .strokeColor('#d1d5db')
+        doc.restore()
+        doc.y = y + headerHeight
+      }
+
+      if (doc.y + headerHeight + 38 > contentBottom()) doc.addPage()
+      drawHeader()
+      if (rows.length === 0) {
+        doc.font('Helvetica').fontSize(9).fillColor('#64748b').text(emptyMessage, doc.page.margins.left, doc.y + 8, {
+          width: pageWidth,
+          height: 18,
+        })
+        doc.y += 32
+        return
+      }
+
+      rows.forEach((cells, rowIndex) => {
+        doc.font('Helvetica').fontSize(8.5)
+        const heights = cells.map((cell, index) =>
+          doc.heightOfString(String(cell ?? ''), { width: tableColumns[index].width - 14, lineGap: 1 })
+        )
+        const maxRowHeight = contentBottom() - doc.page.margins.top - headerHeight
+        const rowHeight = Math.min(maxRowHeight, Math.max(26, Math.max(...heights) + 12))
+        if (doc.y + rowHeight > contentBottom()) {
+          doc.addPage()
+          drawHeader()
+        }
+
+        const y = doc.y
+        doc.save()
+        doc.rect(doc.page.margins.left, y, pageWidth, rowHeight).fill(rowIndex % 2 === 0 ? '#f1f5f9' : '#ffffff')
+        let x = doc.page.margins.left
+        cells.forEach((cell, index) => {
+          doc.font('Helvetica').fontSize(8.5).fillColor('#1f2937').text(String(cell ?? ''), x + 7, y + 6, {
+            width: tableColumns[index].width - 14,
+            height: rowHeight - 10,
+            align: tableColumns[index].alignment,
+            ellipsis: true,
+            lineGap: 1,
+          })
+          x += tableColumns[index].width
+        })
+        doc.moveTo(doc.page.margins.left, y + rowHeight)
+          .lineTo(doc.page.margins.left + pageWidth, y + rowHeight)
+          .strokeColor('#e2e8f0')
           .lineWidth(0.5)
           .stroke()
-      }
-      drawRow(headers, true)
-      rows.forEach((r) => drawRow(r, false))
+        doc.restore()
+        doc.y = y + rowHeight
+      })
     }
 
-    doc.font('Helvetica-Bold').fontSize(18).fillColor('#111827').text('Equipment Borrowing Report')
-    doc.font('Helvetica').fontSize(9).fillColor('#6b7280').text(`Generated on ${new Date().toLocaleString()}`)
-    doc.moveTo(doc.page.margins.left, doc.y + 6).lineTo(doc.page.margins.left + pageWidth, doc.y + 6).strokeColor('#1e3a8a').lineWidth(2).stroke()
-    doc.y += 14
+    const heading = (text: string) => {
+      if (doc.y + 82 > contentBottom()) doc.addPage()
+      doc.moveDown(0.8)
+      doc.font('Helvetica-Bold').fontSize(13).fillColor('#1e3a8a').text(text, {
+        width: pageWidth,
+      })
+      doc.moveDown(0.35)
+    }
+
+    doc.save()
+    doc.rect(doc.page.margins.left, doc.page.margins.top, pageWidth, 54).fill('#1e3a8a')
+    doc.font('Helvetica-Bold').fontSize(19).fillColor('#ffffff').text('Equipment Borrowing Report', doc.page.margins.left + 16, doc.page.margins.top + 10)
+    doc.font('Helvetica').fontSize(9).fillColor('#dbeafe').text(`Generated ${generatedAt.toLocaleString()}`, doc.page.margins.left + 16, doc.page.margins.top + 35)
+    doc.restore()
+    doc.y = doc.page.margins.top + 66
 
     heading('Summary')
-    table(['Metric', 'Value'], Object.entries(summary).map(([k, v]) => [k.replace(/([A-Z])/g, ' $1').trim(), String(v)]), [400, 100])
+    drawTable(
+      columns(['Metric', 'Value'], [0.78, 0.22], ['left', 'right']),
+      Object.entries(summary).map(([metric, value]) => [summaryLabels[metric as keyof typeof summaryLabels], value]),
+      'No summary data available.'
+    )
 
     heading('Most Borrowed Items')
-    table(
-      ['Code', 'Item', 'Category', 'Times', 'Units'],
-      mostBorrowed.map((m) => [m.code, m.name, m.category, String(m.timesBorrowed), String(m.units)]),
-      [70, 220, 160, 50, 50]
+    drawTable(
+      columns(['Code', 'Item', 'Category', 'Times Borrowed', 'Units Borrowed'], [0.13, 0.29, 0.23, 0.18, 0.17], [
+        'left',
+        'left',
+        'left',
+        'right',
+        'right',
+      ]),
+      mostBorrowed.map((item) => [item.code, item.name, item.category, item.timesBorrowed, item.units]),
+      'No borrowing data available.'
     )
 
     heading('Borrowing Frequency per Department')
-    table(
-      ['Department', 'Requests', 'Units'],
-      byDepartment.map((d) => [d.department, String(d.requests), String(d.units)]),
-      [350, 120, 120]
+    drawTable(
+      columns(['Department', 'Requests', 'Units Borrowed'], [0.54, 0.22, 0.24], ['left', 'right', 'right']),
+      byDepartment.map((department) => [department.department, department.requests, department.units]),
+      'No department data available.'
     )
 
     heading('Damage & Loss Incidents')
-    table(
-      ['Loan ID', 'Item', 'Borrower', 'Outcome'],
-      damageLoss.incidents.map((i) => [`#${i.id}`, i.itemName, i.borrower, i.outcome ?? '']),
-      [55, 250, 170, 70]
+    drawTable(
+      columns(['Loan ID', 'Item', 'Borrower', 'Borrower Email', 'Outcome', 'Returned At'], [0.08, 0.23, 0.17, 0.23, 0.12, 0.17]),
+      damageLoss.incidents.map((incident) => [
+        `#${incident.id}`,
+        incident.itemName,
+        incident.borrower,
+        incident.borrowerEmail,
+        incident.outcome ?? '',
+        incident.returnedAt ? new Date(incident.returnedAt).toLocaleString() : '',
+      ]),
+      'No damage or loss incidents recorded.'
     )
-    if (damageLoss.incidents.length === 0) {
-      doc.font('Helvetica').fontSize(9).fillColor('#6b7280').text('No damage or loss incidents recorded.')
-    }
 
+    heading('Items Currently Flagged as Damaged')
+    drawTable(
+      columns(['Code', 'Item', 'Category', 'Condition'], [0.16, 0.36, 0.29, 0.19]),
+      damageLoss.damagedItems.map((item) => [item.code, item.name, item.categoryName, item.condition]),
+      'No items are currently flagged as damaged.'
+    )
+
+    const pageRange = doc.bufferedPageRange()
+    for (let pageIndex = pageRange.start; pageIndex < pageRange.start + pageRange.count; pageIndex += 1) {
+      doc.switchToPage(pageIndex)
+      doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(
+        `College Equipment Borrowing System  |  Page ${pageIndex - pageRange.start + 1} of ${pageRange.count}`,
+        doc.page.margins.left,
+        doc.page.height - 28,
+        { width: pageWidth, align: 'right', lineBreak: false }
+      )
+    }
     doc.end()
   })
 )

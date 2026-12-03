@@ -28,7 +28,9 @@ services:
       JWT_SECRET: change-me-in-production
       JWT_EXPIRES_IN: 7d
       CLIENT_ORIGIN: http://localhost:5173,http://localhost:8080
-      SCHOOL_EMAIL_DOMAIN: "@school.edu"
+      SCHOOL_EMAIL_DOMAIN: "@my.cspc.edu.ph"
+      LEGACY_SCHOOL_EMAIL_DOMAIN: "${LEGACY_SCHOOL_EMAIL_DOMAIN:-}"
+      LEGACY_SCHOOL_EMAIL_LOGIN_UNTIL: "${LEGACY_SCHOOL_EMAIL_LOGIN_UNTIL:-}"
       UPLOAD_DIR: /app/uploads
     ports:
       - "4000:4000"

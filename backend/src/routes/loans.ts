@@ -5,6 +5,11 @@ import { prisma } from "../lib/prisma";
 import { requireAuth, requireAdmin } from "../middleware/auth";
 import { runMaintenanceSweep } from "../services/cron";
 import { assertBorrowable } from "../services/credits";
+import {
+  assertSlotFree,
+  lockItemForHold,
+  pendingHoldCutoff,
+} from "../services/hold";
 import { sendMail } from "../services/mailer";
 import { releaseSlot } from "../services/waitlist";
 import { ApiError, asyncHandler } from "../utils/http";
@@ -47,28 +52,27 @@ router.post(
     if (ret <= needed)
       throw new ApiError(400, "Return date must be after the date needed");
 
-    const item = await prisma.item.findUnique({
-      where: { id: requestedItemId },
-    });
-    if (!item) throw new ApiError(404, "Item not found");
-    if (item.status !== "AVAILABLE")
-      throw new ApiError(409, "This item is not available for borrowing");
-    if (item.availableQuantity < qty)
-      throw new ApiError(
-        409,
-        `Only ${item.availableQuantity} unit(s) currently available`,
-      );
+    const loan = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, requestedItemId);
+      const item = await tx.item.findUnique({
+        where: { id: requestedItemId },
+      });
+      if (!item) throw new ApiError(404, "Item not found");
+      if (item.status !== "AVAILABLE")
+        throw new ApiError(409, "This item is not available for borrowing");
 
-    const loan = await prisma.loan.create({
-      data: {
-        userId: user.id,
-        itemId: item.id,
-        quantity: qty,
-        purpose: cleanPurpose,
-        dateNeeded: needed,
-        returnDate: ret,
-      },
-      include: { item: { include: { category: true } } },
+      await assertSlotFree(item, needed, ret, qty, { client: tx });
+      return tx.loan.create({
+        data: {
+          userId: user.id,
+          itemId: item.id,
+          quantity: qty,
+          purpose: cleanPurpose,
+          dateNeeded: needed,
+          returnDate: ret,
+        },
+        include: { item: { include: { category: true } } },
+      });
     });
     res.status(201).json(loan);
   }),
@@ -119,41 +123,44 @@ router.post(
     });
 
     const ids = [...wanted.keys()];
-    const found = await prisma.item.findMany({ where: { id: { in: ids } } });
-    const byId = new Map(found.map((it) => [it.id, it]));
-
-    for (const [id, qty] of wanted) {
-      const item = byId.get(id);
-      if (!item) throw new ApiError(404, `Equipment #${id} was not found`);
-      if (item.status !== "AVAILABLE")
-        throw new ApiError(
-          409,
-          `"${item.name}" is not available for borrowing`,
-        );
-      if (item.availableQuantity < qty)
-        throw new ApiError(
-          409,
-          `Only ${item.availableQuantity} unit(s) of "${item.name}" are available`,
-        );
-    }
-
     const batchId = randomUUID();
-    const loans = await prisma.$transaction(
-      ids.map((id) =>
-        prisma.loan.create({
-          data: {
-            userId: user.id,
-            itemId: id,
-            quantity: wanted.get(id)!,
-            purpose: cleanPurpose,
-            dateNeeded: needed,
-            returnDate: ret,
-            batchId,
-          },
-          include: { item: { include: { category: true } } },
-        }),
-      ),
-    );
+    const loans = await prisma.$transaction(async (tx) => {
+      for (const id of [...ids].sort((a, b) => a - b)) {
+        await lockItemForHold(tx, id);
+      }
+
+      const found = await tx.item.findMany({ where: { id: { in: ids } } });
+      const byId = new Map(found.map((it) => [it.id, it]));
+      for (const [id, qty] of wanted) {
+        const item = byId.get(id);
+        if (!item) throw new ApiError(404, `Equipment #${id} was not found`);
+        if (item.status !== "AVAILABLE")
+          throw new ApiError(
+            409,
+            `"${item.name}" is not available for borrowing`,
+          );
+        await assertSlotFree(item, needed, ret, qty, { client: tx });
+      }
+
+      const created = [];
+      for (const id of ids) {
+        created.push(
+          await tx.loan.create({
+            data: {
+              userId: user.id,
+              itemId: id,
+              quantity: wanted.get(id)!,
+              purpose: cleanPurpose,
+              dateNeeded: needed,
+              returnDate: ret,
+              batchId,
+            },
+            include: { item: { include: { category: true } } },
+          }),
+        );
+      }
+      return created;
+    });
 
     res.status(201).json({ batchId, count: loans.length, loans });
   }),
@@ -188,6 +195,7 @@ router.get(
         "BORROWED",
         "RETURNED",
         "OVERDUE",
+        "EXPIRED",
       ].includes(status)
     ) {
       where.status = status as RequestStatus;
@@ -241,16 +249,23 @@ router.delete(
     const loan = await prisma.loan.findUnique({ where: { id } });
     if (!loan || loan.userId !== req.user!.id)
       throw new ApiError(404, "Request not found");
-    if (loan.status !== "PENDING")
-      throw new ApiError(409, "Only pending requests can be cancelled");
-    const updated = await prisma.loan.update({
-      where: { id },
-      data: {
-        status: "REJECTED",
-        remarks: `${loan.remarks ? loan.remarks + " | " : ""}Cancelled by borrower`,
-      },
-      include: { item: { include: { category: true } } },
+    const updated = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, loan.itemId);
+      const current = await tx.loan.findUnique({ where: { id } });
+      if (!current || current.userId !== req.user!.id)
+        throw new ApiError(404, "Request not found");
+      if (current.status !== "PENDING")
+        throw new ApiError(409, "Only pending requests can be cancelled");
+      return tx.loan.update({
+        where: { id },
+        data: {
+          status: "REJECTED",
+          remarks: `${current.remarks ? current.remarks + " | " : ""}Cancelled by borrower`,
+        },
+        include: { item: { include: { category: true } } },
+      });
     });
+    await releaseSlot(loan.itemId);
     res.json(updated);
   }),
 );
@@ -271,42 +286,83 @@ router.patch(
         ? null
         : reqStr(remarks, "Remarks", { min: 1, max: 300 });
 
-    const loan = await prisma.loan.findUnique({
-      where: { id },
-      include: { user: true, item: true },
-    });
-    if (!loan) throw new ApiError(404, "Request not found");
-    if (loan.status !== "PENDING")
-      throw new ApiError(409, "Only pending requests can be decided");
-
-    if (action === "approve") {
-      const fresh = await prisma.item.findUnique({
-        where: { id: loan.itemId },
+    const request = await prisma.loan.findUnique({ where: { id } });
+    if (!request) throw new ApiError(404, "Request not found");
+    const decision = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, request.itemId);
+      const cutoff = pendingHoldCutoff();
+      const loan = await tx.loan.findUnique({
+        where: { id },
+        include: { user: true, item: true },
       });
-      if (
-        !fresh ||
-        fresh.status !== "AVAILABLE" ||
-        fresh.availableQuantity < loan.quantity
-      ) {
-        throw new ApiError(
-          409,
-          "Not enough stock to approve this request. Consider rejecting it with a remark.",
+      if (!loan) throw new ApiError(404, "Request not found");
+      if (loan.status !== "PENDING")
+        throw new ApiError(409, "Only pending requests can be decided");
+
+      if (loan.createdAt <= cutoff) {
+        await tx.loan.updateMany({
+          where: {
+            id,
+            status: "PENDING",
+            createdAt: { lte: cutoff },
+          },
+          data: {
+            status: "EXPIRED",
+            remarks: "Automatically expired after three days without a decision.",
+          },
+        });
+        return { expired: true as const, loan };
+      }
+
+      const status: RequestStatus =
+        action === "approve" ? "APPROVED" : "REJECTED";
+      if (action === "approve") {
+        const fresh = await tx.item.findUnique({
+          where: { id: loan.itemId },
+        });
+        if (!fresh || fresh.status !== "AVAILABLE")
+          throw new ApiError(
+            409,
+            "This item is no longer available. Consider rejecting the request with a remark.",
+          );
+        await assertSlotFree(
+          fresh,
+          loan.dateNeeded,
+          loan.returnDate,
+          loan.quantity,
+          { client: tx, excludeLoanId: loan.id },
         );
       }
-    }
 
-    const status: RequestStatus =
-      action === "approve" ? "APPROVED" : "REJECTED";
-    const updated = await prisma.loan.update({
-      where: { id },
-      data: {
-        status,
-        decidedById: req.user!.id,
-        remarks: cleanRemarks ?? loan.remarks,
-      },
-      include: { item: { include: { category: true } }, user: true },
+      const changed = await tx.loan.updateMany({
+        where: { id, status: "PENDING", createdAt: { gt: cutoff } },
+        data: {
+          status,
+          decidedById: req.user!.id,
+          remarks: cleanRemarks ?? loan.remarks,
+        },
+      });
+      if (changed.count !== 1)
+        throw new ApiError(409, "This request can no longer be decided");
+
+      const updated = await tx.loan.findUniqueOrThrow({
+        where: { id },
+        include: { item: { include: { category: true } }, user: true },
+      });
+      return { expired: false as const, loan: updated };
     });
 
+    if (decision.expired) {
+      await releaseSlot(request.itemId);
+      throw new ApiError(
+        409,
+        "This pending request expired after three days and can no longer be approved.",
+      );
+    }
+
+    const updated = decision.loan;
+    const status = updated.status;
+    if (action === "reject") await releaseSlot(request.itemId);
     await sendMail(
       updated.user.email,
       action === "approve"
@@ -336,6 +392,13 @@ router.patch(
       throw new ApiError(409, "Only approved requests can be checked out");
 
     const result = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, loan.itemId);
+      const claimed = await tx.loan.updateMany({
+        where: { id, status: "APPROVED" },
+        data: { status: "BORROWED", borrowedAt: new Date() },
+      });
+      if (claimed.count !== 1)
+        throw new ApiError(409, "This request has already been checked out");
       const decremented = await tx.item.updateMany({
         where: { id: loan.itemId, availableQuantity: { gte: loan.quantity } },
         data: { availableQuantity: { decrement: loan.quantity } },
@@ -345,10 +408,7 @@ router.patch(
           409,
           "Not enough stock available to check out this loan",
         );
-      return tx.loan.update({
-        where: { id },
-        data: { status: "BORROWED", borrowedAt: new Date() },
-      });
+      return tx.loan.findUniqueOrThrow({ where: { id } });
     });
 
     res.json(result);
@@ -384,6 +444,30 @@ router.patch(
     }
 
     const updated = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, loan.itemId);
+      const current = await tx.loan.findUnique({ where: { id } });
+      if (!current) throw new ApiError(404, "Loan not found");
+      if (!isAdmin && current.userId !== req.user!.id)
+        throw new ApiError(404, "Loan not found");
+      if (current.status !== "BORROWED" && current.status !== "OVERDUE")
+        throw new ApiError(409, "Only borrowed or overdue loans can be returned");
+
+      const returnedAt = new Date();
+      const remarks = cleanNote
+        ? `${current.remarks ? current.remarks + " | " : ""}Return note (${finalOutcome}): ${cleanNote}`
+        : current.remarks;
+      const changed = await tx.loan.updateMany({
+        where: { id, status: { in: ["BORROWED", "OVERDUE"] } },
+        data: {
+          status: "RETURNED",
+          returnedAt,
+          outcome: finalOutcome,
+          remarks,
+        },
+      });
+      if (changed.count !== 1)
+        throw new ApiError(409, "This loan has already been returned");
+
       if (finalOutcome === "LOST") {
         await tx.item.update({
           where: { id: loan.itemId },
@@ -402,7 +486,7 @@ router.patch(
         });
       }
 
-      const item = await tx.item.findUnique({ where: { id: loan.itemId } });
+      const item = await tx.item.findUnique({ where: { id: current.itemId } });
       if (item) {
         if (item.availableQuantity > item.totalQuantity) {
           await tx.item.update({
@@ -418,19 +502,7 @@ router.patch(
         }
       }
 
-      const remarks = cleanNote
-        ? `${loan.remarks ? loan.remarks + " | " : ""}Return note (${finalOutcome}): ${cleanNote}`
-        : loan.remarks;
-
-      return tx.loan.update({
-        where: { id },
-        data: {
-          status: "RETURNED",
-          returnedAt: new Date(),
-          outcome: finalOutcome,
-          remarks,
-        },
-      });
+      return tx.loan.findUniqueOrThrow({ where: { id } });
     });
 
     // The unit is back - anyone waiting for a window on it can be offered.

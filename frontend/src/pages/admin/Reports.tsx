@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { api, apiErrorMessage, downloadFile } from '../../api/client'
+import { api, apiErrorMessage } from '../../api/client'
 import type { Item, Loan } from '../../types'
 import { formatDate } from '../../lib/format'
-import { Alert, Button, Card, CardHeader, EmptyState, PageHeader, Spinner, StatCard } from '../../components/ui'
+import { Alert, Card, CardHeader, EmptyState, PageHeader, Spinner, StatCard } from '../../components/ui'
 
 interface Summary {
   totalItems: number
@@ -43,7 +43,6 @@ export default function AdminReports() {
   const [byDepartment, setByDepartment] = useState<DepartmentRow[]>([])
   const [damageLoss, setDamageLoss] = useState<DamageLoss | null>(null)
   const [error, setError] = useState('')
-  const [exporting, setExporting] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -66,19 +65,6 @@ export default function AdminReports() {
     }
   }, [])
 
-  async function exportReport(kind: 'excel' | 'pdf') {
-    setExporting(kind)
-    setError('')
-    try {
-      if (kind === 'excel') await downloadFile('/reports/export/excel', `equipment-report-${new Date().toISOString().slice(0, 10)}.xlsx`)
-      else await downloadFile('/reports/export/pdf', `equipment-report-${new Date().toISOString().slice(0, 10)}.pdf`)
-    } catch (e) {
-      setError(apiErrorMessage(e))
-    } finally {
-      setExporting('')
-    }
-  }
-
   if (error && !summary) return <Alert tone="error">{error}</Alert>
   if (!summary)
     return (
@@ -92,16 +78,6 @@ export default function AdminReports() {
       <PageHeader
         title="Reports & Analytics"
         description="Borrowing trends, department activity and damage/loss tracking."
-        actions={
-          <>
-            <Button variant="success" onClick={() => exportReport('excel')} disabled={Boolean(exporting)}>
-              {exporting === 'excel' ? 'Exporting...' : 'Export Excel'}
-            </Button>
-            <Button onClick={() => exportReport('pdf')} disabled={Boolean(exporting)}>
-              {exporting === 'pdf' ? 'Exporting...' : 'Export PDF'}
-            </Button>
-          </>
-        }
       />
       {error && (
         <div className="mb-4">

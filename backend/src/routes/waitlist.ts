@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma";
 import { requireAuth } from "../middleware/auth";
 import { ApiError, asyncHandler } from "../utils/http";
-import { measureHold } from "../services/hold";
+import { lockItemForHold, measureHold } from "../services/hold";
 import { assertBorrowable } from "../services/credits";
 import { OFFER_HOURS, notify, releaseSlot } from "../services/waitlist";
 import {
@@ -42,39 +42,48 @@ router.post(
     const purpose = reqStr(b.purpose, "Purpose", { min: 5, max: 300 });
     const returnDate = assertReservationWindow(wantedDate, wantedReturnDay);
 
-    const item = await prisma.item.findUnique({ where: { id: itemId } });
-    if (!item) throw new ApiError(404, "Equipment not found");
-    if (item.status !== "AVAILABLE") {
-      throw new ApiError(409, "This item is not available for reservation");
-    }
-    if (quantity > item.totalQuantity) {
-      throw new ApiError(409, `Only ${item.totalQuantity} unit(s) of this item exist`);
-    }
+    const created = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, itemId);
+      const item = await tx.item.findUnique({ where: { id: itemId } });
+      if (!item) throw new ApiError(404, "Equipment not found");
+      if (item.status !== "AVAILABLE") {
+        throw new ApiError(409, "This item is not available for reservation");
+      }
+      if (quantity > item.totalQuantity) {
+        throw new ApiError(409, `Only ${item.totalQuantity} unit(s) of this item exist`);
+      }
 
-    const already = await prisma.waitlistEntry.findFirst({
-      where: { itemId, userId: user.id, status: { in: ["WAITING", "OFFERED"] } },
-    });
-    if (already) throw new ApiError(409, "You are already on the waitlist for this item.");
+      const already = await tx.waitlistEntry.findFirst({
+        where: {
+          itemId,
+          userId: user.id,
+          status: { in: ["WAITING", "OFFERED"] },
+        },
+      });
+      if (already)
+        throw new ApiError(409, "You are already on the waitlist for this item.");
 
-    // If the window is free right now there is nothing to wait for.
-    const hold = await measureHold(itemId, wantedDate, returnDate);
-    if (hold.units + quantity <= item.totalQuantity) {
-      throw new ApiError(
-        409,
-        `${item.name} is available for those dates - you can reserve it directly.`,
-      );
-    }
+      const hold = await measureHold(itemId, wantedDate, returnDate, {
+        client: tx,
+      });
+      if (hold.units + quantity <= item.totalQuantity) {
+        throw new ApiError(
+          409,
+          `${item.name} is available for those dates - you can reserve it directly.`,
+        );
+      }
 
-    const created = await prisma.waitlistEntry.create({
-      data: {
-        userId: user.id,
-        itemId,
-        quantity,
-        wantedDate,
-        pickupTime,
-        wantedReturn: returnDate,
-        purpose,
-      },
+      return tx.waitlistEntry.create({
+        data: {
+          userId: user.id,
+          itemId,
+          quantity,
+          wantedDate,
+          pickupTime,
+          wantedReturn: returnDate,
+          purpose,
+        },
+      });
     });
     const ahead = await prisma.waitlistEntry.count({
       where: { itemId, status: "WAITING", createdAt: { lt: created.createdAt } },
@@ -138,19 +147,25 @@ router.patch(
     if (!entry || entry.userId !== req.user!.id) {
       throw new ApiError(404, "Waitlist entry not found");
     }
-    if (entry.status !== "WAITING" && entry.status !== "OFFERED") {
-      throw new ApiError(409, "This waitlist spot can no longer be left");
-    }
-
-    const wasOffered = entry.status === "OFFERED";
-    const updated = await prisma.waitlistEntry.update({
-      where: { id },
-      data: { status: "CANCELLED" },
+    const result = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, entry.itemId);
+      const current = await tx.waitlistEntry.findUnique({ where: { id } });
+      if (!current || current.userId !== req.user!.id) {
+        throw new ApiError(404, "Waitlist entry not found");
+      }
+      if (current.status !== "WAITING" && current.status !== "OFFERED") {
+        throw new ApiError(409, "This waitlist spot can no longer be left");
+      }
+      const updated = await tx.waitlistEntry.update({
+        where: { id },
+        data: { status: "CANCELLED" },
+      });
+      return { updated, wasOffered: current.status === "OFFERED" };
     });
     // They were holding a slot - pass it straight down the line.
-    if (wasOffered) await releaseSlot(entry.itemId);
+    if (result.wasOffered) await releaseSlot(entry.itemId);
 
-    res.json(updated);
+    res.json(result.updated);
   }),
 );
 
@@ -165,77 +180,83 @@ router.post(
     await assertBorrowable(user);
 
     const id = parseId(req.params.id);
-    const entry = await prisma.waitlistEntry.findUnique({
-      where: { id },
-      include: { user: true, item: true },
-    });
+    const entry = await prisma.waitlistEntry.findUnique({ where: { id } });
     if (!entry || entry.userId !== user.id) {
       throw new ApiError(404, "Waitlist entry not found");
     }
-    if (entry.status === "WAITING") {
-      throw new ApiError(409, "You are still in line - this slot has not been offered to you yet");
-    }
-    if (entry.status !== "OFFERED") {
-      throw new ApiError(409, "This waitlist spot can no longer be claimed");
-    }
-    if (entry.item.status !== "AVAILABLE") {
-      throw new ApiError(409, "This item is no longer available for reservation");
-    }
+    const result = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, entry.itemId);
+      const current = await tx.waitlistEntry.findUnique({
+        where: { id },
+        include: { user: true, item: true },
+      });
+      if (!current || current.userId !== user.id) {
+        throw new ApiError(404, "Waitlist entry not found");
+      }
+      if (current.status === "WAITING") {
+        throw new ApiError(409, "You are still in line - this slot has not been offered to you yet");
+      }
+      if (current.status !== "OFFERED") {
+        throw new ApiError(409, "This waitlist spot can no longer be claimed");
+      }
+      if (!current.offerExpiresAt || current.offerExpiresAt <= new Date()) {
+        throw new ApiError(409, "This offer has expired");
+      }
+      if (current.item.status !== "AVAILABLE") {
+        throw new ApiError(409, "This item is no longer available for reservation");
+      }
 
-    const returnDate = endOfDay(entry.wantedReturn);
-    const reservation = await prisma.$transaction(async (tx) => {
-      // Only an unexpired OFFERED entry can be claimed; the guarded update
-      // makes a double-click or a concurrent sweep a clean 409 instead of a
-      // second reservation.
+      const returnDate = endOfDay(current.wantedReturn);
+      const hold = await measureHold(
+        current.itemId,
+        current.wantedDate,
+        returnDate,
+        { client: tx, excludeWaitlistId: current.id },
+      );
+      if (hold.units + current.quantity > current.item.totalQuantity) {
+        throw new ApiError(
+          409,
+          `${current.item.name} is no longer free for those dates - the slot passed to someone else.`,
+        );
+      }
+
       const taken = await tx.waitlistEntry.updateMany({
-        where: { id: entry.id, status: "OFFERED", offerExpiresAt: { gt: new Date() } },
+        where: {
+          id: current.id,
+          status: "OFFERED",
+          offerExpiresAt: { gt: new Date() },
+        },
         data: { status: "CLAIMED" },
       });
       if (taken.count !== 1) throw new ApiError(409, "This offer has expired");
 
-      // Re-check the window with their OWN offer excluded - everyone else's
-      // hold on those dates still counts. Throwing here rolls the claim back.
-      const hold = await measureHold(
-        entry.itemId,
-        entry.wantedDate,
-        returnDate,
-        undefined,
-        entry.id,
-      );
-      if (hold.units + entry.quantity > entry.item.totalQuantity) {
-        throw new ApiError(
-          409,
-          `${entry.item.name} is no longer free for those dates - the slot passed to someone else.`,
-        );
-      }
-
       const created = await tx.reservation.create({
         data: {
-          userId: entry.userId,
-          itemId: entry.itemId,
-          quantity: entry.quantity,
-          reservationDate: entry.wantedDate,
-          pickupTime: entry.pickupTime,
+          userId: current.userId,
+          itemId: current.itemId,
+          quantity: current.quantity,
+          reservationDate: current.wantedDate,
+          pickupTime: current.pickupTime,
           returnDate,
-          purpose: entry.purpose,
+          purpose: current.purpose,
         },
       });
       await tx.waitlistEntry.update({
-        where: { id: entry.id },
+        where: { id: current.id },
         data: { reservationId: created.id },
       });
-      return created;
+      return { reservation: created, entry: current };
     });
 
     await notify(
-      entry.user,
+      result.entry.user,
       "WAITLIST_CLAIMED",
       "Waitlist spot claimed",
-      `Dear ${entry.user.name},\n\nYour waitlist spot for "${entry.item.name}" has been claimed - a reservation for ${prettyDate(entry.wantedDate)} to ${prettyDate(entry.wantedReturn)} is now waiting for a decision by the equipment desk. Track it under My Reservations.\n\nEquipment Desk`,
+      `Dear ${result.entry.user.name},\n\nYour waitlist spot for "${result.entry.item.name}" has been claimed - a reservation for ${prettyDate(result.entry.wantedDate)} to ${prettyDate(result.entry.wantedReturn)} is now waiting for a decision by the equipment desk. Track it under My Reservations.\n\nEquipment Desk`,
       "/my-reservations",
     );
 
-    res.status(201).json(reservation);
+    res.status(201).json(result.reservation);
   }),
 );
 

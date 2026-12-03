@@ -1,6 +1,6 @@
 # EquipHub - College Equipment Borrowing System
 
-A full-stack web application for managing equipment loans within a single college/school. Students and faculty browse equipment and submit borrow requests; staff/admins approve requests, manage inventory, use a manual check-out/return desk, and export reports.
+A full-stack web application for managing equipment loans within a single college/school. Borrowers browse equipment and submit borrow requests; admins approve requests, manage inventory, use a manual check-out/return desk, and export reports.
 
 ## Tech Stack
 
@@ -10,24 +10,25 @@ A full-stack web application for managing equipment loans within a single colleg
 | Backend       | Node.js + Express (REST API, TypeScript)                            |
 | Database      | PostgreSQL                                                          |
 | ORM           | Prisma                                                              |
-| Auth          | JWT + bcrypt hashing + role-based access (STUDENT/FACULTY vs ADMIN) |
+| Auth          | JWT + bcrypt hashing + role-based access (borrower vs ADMIN)       |
 | Files         | multer (image uploads)                                               |
 | Notifications | Nodemailer (due-date reminders, overdue notices)                    |
 | Reports       | exceljs (Excel) + pdfkit (PDF)                                      |
-| Scheduling    | node-cron (hourly overdue sweep + reminders)                        |
+| Scheduling    | node-cron (hourly hold expiry, overdue sweep + reminders)            |
 | Deployment    | Dockerfile + docker-compose (db + backend + frontend)               |
 
 ## Features
 
 - **Equipment categories** - Sports, Laboratory, AV/Multimedia, Computer/IT, Musical Instruments, Event/Facility - each with its own icon and filtered view.
-- **Borrowing workflow** - Pending -> Approved -> Borrowed -> Returned, plus Rejected and auto-flagged Overdue. Admins can add remarks on approve/reject.
+- **Borrowing workflow** - Pending -> Approved -> Borrowed -> Returned, plus Rejected, three-day Expired requests, and auto-flagged Overdue. Admins can add remarks on approve/reject.
+- **Date-window capacity holds** - Borrow and reservation requests atomically hold the requested quantity for their selected dates; pending requests expire after 3 days, preventing concurrent overbooking.
 - **Inventory management** - CRUD items with total/available quantity, condition (New/Good/Damaged), status (Available/Under Maintenance/Retired), owning department, photo upload.
 - **Due dates & reminders** - Hourly cron flags overdue loans, emails reminders 48h before due date, adds penalty points per offense, and blacklists repeat late returners at 6 points.
 - **Search & filter** - by name/code, category, availability, department.
 - **Dashboards** - student: active loans, due-soon alerts, request history; admin: totals, borrowed/overdue counts, most-borrowed category chart, pending queue, low-stock alerts.
 - **Manual check-out/return desk** - search by item name, item code, or borrower name; review open loans and process check-outs and returns.
 - **Reports & analytics** - most borrowed items, frequency per department, damage/loss incidents - exportable to Excel and PDF.
-- **Auth** - public catalog browsing with school-domain-restricted actions (`@school.edu`), JWT sessions, role-based routes.
+- **Auth** - public catalog browsing with `@my.cspc.edu.ph` email-suffix restrictions, JWT sessions, and role-based routes. Public registration creates borrower accounts; ADMIN access is reserved for administrators. The suffix check does not verify mailbox ownership.
 
 ## Project Structure
 
@@ -102,7 +103,8 @@ See `backend/.env.example`. Key variables:
 - `DATABASE_URL` - PostgreSQL connection string.
 - `JWT_SECRET`, `JWT_EXPIRES_IN` - token signing.
 - `CLIENT_ORIGIN` - allowed CORS origins (comma-separated).
-- `SCHOOL_EMAIL_DOMAIN` - school domain used for registration and login (default: `@school.edu`).
+- `SCHOOL_EMAIL_DOMAIN` - required email suffix for registration and normal login (default: `@my.cspc.edu.ph`).
+- `LEGACY_SCHOOL_EMAIL_DOMAIN` and `LEGACY_SCHOOL_EMAIL_LOGIN_UNTIL` - optional old suffix accepted for login only, until an ISO timestamp with timezone. Set the expiry to 31 days after deployment; new registrations never accept this suffix. Without email verification, administrators must confirm old users' new addresses and update their accounts before expiry.
 - `SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM` - email delivery. If `SMTP_HOST` is empty, all emails are logged to the API console instead (useful in dev).
 - `UPLOAD_DIR` - where equipment photos are stored (default `uploads`).
 
@@ -118,11 +120,13 @@ All endpoints are prefixed with `/api`. Authenticated calls use `Authorization: 
 | GET `/categories`             | any    | Categories with item counts                        |
 | GET `/items`                  | any    | List/filter/search items                           |
 | GET `/items/:id`              | any    | Item detail                                        |
+| GET `/items/:id/availability` | any    | Date-window availability and active capacity holds |
 | POST/PUT/DELETE `/items...`   | admin  | Inventory CRUD                                     |
 | POST `/items/:id/image`       | admin  | Upload photo (multipart field `image`)             |
-| POST `/loans`                 | any    | Submit borrow request                              |
+| POST `/loans`                 | any    | Submit borrow request (capacity checked atomically) |
 | GET `/loans/mine`             | any    | My requests                                        |
 | DELETE `/loans/:id`           | owner  | Cancel own pending request                         |
+| POST `/reservations`          | any    | Submit a date-window reservation hold              |
 | GET `/loans?status=`          | admin  | All requests                                       |
 | PATCH `/loans/:id/decide`     | admin  | Approve/reject `{ action, remarks? }`              |
 | PATCH `/loans/:id/checkout`   | admin  | Mark approved loan as borrowed (decrements stock)  |

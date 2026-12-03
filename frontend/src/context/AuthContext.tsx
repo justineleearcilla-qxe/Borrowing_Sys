@@ -6,7 +6,7 @@ interface AuthContextValue {
   user: User | null
   loading: boolean
   login: (email: string, password: string) => Promise<void>
-  register: (payload: { name: string; email: string; password: string; role: string; department?: string }) => Promise<void>
+  register: (payload: { name: string; email: string; password: string; department?: string }) => Promise<void>
   logout: () => void
 }
 
@@ -55,7 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const register = useCallback(
-    async (payload: { name: string; email: string; password: string; role: string; department?: string }) => {
+    async (payload: { name: string; email: string; password: string; department?: string }) => {
       try {
         await api.post('/auth/register', payload)
       } catch (e) {

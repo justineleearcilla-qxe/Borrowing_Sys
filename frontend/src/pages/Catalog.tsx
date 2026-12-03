@@ -12,7 +12,6 @@ import {
   EmptyState,
   Input,
   PageHeader,
-  Select,
   Spinner,
 } from "../components/ui";
 import { CategoryIcon } from "../components/CategoryIcon";
@@ -27,7 +26,6 @@ export default function Catalog() {
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [department, setDepartment] = useState("");
   const [availableOnly, setAvailableOnly] = useState(false);
 
   useEffect(() => {
@@ -45,17 +43,10 @@ export default function Catalog() {
     };
   }, []);
 
-  const departments = useMemo(() => {
-    const set = new Set<string>();
-    items.forEach((i) => i.department && set.add(i.department));
-    return [...set].sort();
-  }, [items]);
-
   const filtered = useMemo(
     () =>
       items.filter((i) => {
         if (categoryId !== null && i.categoryId !== categoryId) return false;
-        if (department && i.department !== department) return false;
         if (
           availableOnly &&
           !(i.status === "AVAILABLE" && i.availableQuantity > 0)
@@ -72,7 +63,7 @@ export default function Catalog() {
         }
         return true;
       }),
-    [items, categoryId, department, availableOnly, q],
+    [items, categoryId, availableOnly, q],
   );
 
   if (loading)
@@ -118,7 +109,7 @@ export default function Catalog() {
               </Link>
             )}
             <span className="text-xs text-slate-300">
-              School email required: @school.edu
+              CSPC email required: @my.cspc.edu.ph
             </span>
           </div>
         </div>
@@ -160,7 +151,7 @@ export default function Catalog() {
 
       <PageHeader
         title="Browse the collection"
-        description="Search by name or code, filter by department, and check live availability."
+        description="Browse by category or search by name or code; filter for items available now."
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px,1fr]">
         <aside className="space-y-2">
@@ -208,7 +199,7 @@ export default function Catalog() {
 
         <div>
           <Card className="mb-4 p-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <Input
                   value={q}
@@ -216,18 +207,6 @@ export default function Catalog() {
                   placeholder="Search name or code..."
                 />
               </div>
-              <Select
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                className="catalog-department-select"
-              >
-                <option value="">All departments</option>
-                {departments.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </Select>
               <label className="flex cursor-pointer items-center gap-2 px-1 text-sm font-medium text-slate-600">
                 <input
                   type="checkbox"

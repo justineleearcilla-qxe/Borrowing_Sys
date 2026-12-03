@@ -13,7 +13,20 @@ import { requireAuth, requireAdmin } from "../middleware/auth";
 import { uploadImage } from "../middleware/upload";
 import { ApiError, asyncHandler } from "../utils/http";
 import { sanitizeUser } from "../utils/serialize";
-import { asInt, optEnum, optStr, reqStr, startOfDay } from "../utils/validate";
+import {
+  asDateOnly,
+  asInt,
+  endOfDay,
+  optEnum,
+  optStr,
+  reqStr,
+  startOfDay,
+} from "../utils/validate";
+import {
+  measureHold,
+  PENDING_HOLD_DAYS,
+  pendingHoldCutoff,
+} from "../services/hold";
 
 const router = Router();
 
@@ -62,20 +75,32 @@ async function nextAvailableByItem(
   const now = new Date();
   const today = startOfDay(now).getTime();
   const DAY_MS = 24 * 60 * 60 * 1000;
+  const pendingCutoff = pendingHoldCutoff(now);
 
   const [loans, reservations, offers] = await Promise.all([
     prisma.loan.findMany({
       where: {
         itemId: { in: zeroIds },
-        status: { in: ["APPROVED", "BORROWED", "OVERDUE"] },
-        returnDate: { gt: now },
+        OR: [
+          { status: "APPROVED", returnDate: { gt: now } },
+          {
+            status: "PENDING",
+            createdAt: { gt: pendingCutoff },
+            returnDate: { gt: now },
+          },
+          { status: "BORROWED" },
+          { status: "OVERDUE" },
+        ],
       },
-      select: { itemId: true, dateNeeded: true, returnDate: true },
+      select: { itemId: true, dateNeeded: true, returnDate: true, status: true },
     }),
     prisma.reservation.findMany({
       where: {
         itemId: { in: zeroIds },
-        status: { in: ["PENDING", "APPROVED"] },
+        OR: [
+          { status: "APPROVED" },
+          { status: "PENDING", createdAt: { gt: pendingCutoff } },
+        ],
         returnDate: { gt: now },
       },
       select: { itemId: true, reservationDate: true, returnDate: true },
@@ -85,6 +110,7 @@ async function nextAvailableByItem(
       where: {
         itemId: { in: zeroIds },
         status: "OFFERED",
+        offerExpiresAt: { gt: now },
         wantedReturn: { gt: now },
       },
       select: { itemId: true, wantedDate: true, wantedReturn: true },
@@ -92,6 +118,15 @@ async function nextAvailableByItem(
   ]);
 
   const blocks = new Map<number, Array<[number, number]>>();
+  const noExpectedReturn = new Set(
+    loans
+      .filter(
+        (loan) =>
+          loan.status === "OVERDUE" ||
+          (loan.status === "BORROWED" && loan.returnDate <= now),
+      )
+      .map((loan) => loan.itemId),
+  );
   const addBlock = (itemId: number, start: Date, end: Date) => {
     const from = startOfDay(start).getTime();
     const to = startOfDay(end).getTime() + DAY_MS;
@@ -100,11 +135,20 @@ async function nextAvailableByItem(
     list.push([from, to]);
     blocks.set(itemId, list);
   };
-  for (const loan of loans) addBlock(loan.itemId, loan.dateNeeded, loan.returnDate);
+  for (const loan of loans) {
+    if (!noExpectedReturn.has(loan.itemId)) {
+      addBlock(
+        loan.itemId,
+        loan.status === "BORROWED" ? now : loan.dateNeeded,
+        loan.returnDate,
+      );
+    }
+  }
   for (const res of reservations) addBlock(res.itemId, res.reservationDate, res.returnDate);
   for (const offer of offers) addBlock(offer.itemId, offer.wantedDate, offer.wantedReturn);
 
   for (const [itemId, list] of blocks) {
+    if (noExpectedReturn.has(itemId)) continue;
     list.sort((a, b) => a[0] - b[0]);
     let freeFrom = today;
     for (const [from, to] of list) {
@@ -236,6 +280,31 @@ router.get(
         ...loan,
         borrowerName: user.name,
       })),
+    });
+  }),
+);
+
+router.get(
+  "/:id/availability",
+  asyncHandler(async (req, res) => {
+    const id = parseId(req.params.id);
+    const start = asDateOnly(req.query.start, "Start date");
+    const end = asDateOnly(req.query.end, "End date");
+    if (start >= end)
+      throw new ApiError(400, "End date must be after the start date");
+
+    const item = await prisma.item.findUnique({ where: { id } });
+    if (!item) throw new ApiError(404, "Item not found");
+    const hold = await measureHold(id, start, endOfDay(end));
+    res.json({
+      itemId: id,
+      totalQuantity: item.totalQuantity,
+      heldQuantity: hold.units,
+      availableQuantity:
+        item.status === "AVAILABLE"
+          ? Math.max(0, item.totalQuantity - hold.units)
+          : 0,
+      pendingHoldDays: PENDING_HOLD_DAYS,
     });
   }),
 );

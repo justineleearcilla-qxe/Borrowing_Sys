@@ -6,7 +6,11 @@ import { ApiError, asyncHandler } from "../utils/http";
 import { sanitizeUser } from "../utils/serialize";
 import { sendMail } from "../services/mailer";
 import { assertBorrowable } from "../services/credits";
-import { assertSlotFree } from "../services/hold";
+import {
+  assertSlotFree,
+  lockItemForHold,
+  pendingHoldCutoff,
+} from "../services/hold";
 import { releaseSlot } from "../services/waitlist";
 import {
   asDateOnly,
@@ -63,31 +67,30 @@ router.post(
     // end-of-day normalization the database stores.
     const returnDate = assertReservationWindow(pickupDate, returnDay);
 
-    const item = await prisma.item.findUnique({ where: { id: itemId } });
-    if (!item) throw new ApiError(404, "Equipment not found");
-    if (item.status !== "AVAILABLE") {
-      throw new ApiError(409, "This item is not available for reservation");
-    }
-    // NOTE: we deliberately do NOT check availableQuantity here. The whole
-    // point of a reservation is to hold a unit that may be out on loan right
-    // now (or simply wanted for a future date). We only cap at total stock.
-    if (quantity > item.totalQuantity) {
-      throw new ApiError(409, `Only ${item.totalQuantity} unit(s) of this item exist`);
-    }
+    const created = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, itemId);
+      const item = await tx.item.findUnique({ where: { id: itemId } });
+      if (!item) throw new ApiError(404, "Equipment not found");
+      if (item.status !== "AVAILABLE") {
+        throw new ApiError(409, "This item is not available for reservation");
+      }
+      if (quantity > item.totalQuantity) {
+        throw new ApiError(409, `Only ${item.totalQuantity} unit(s) of this item exist`);
+      }
 
-    await assertSlotFree(item, pickupDate, returnDate, quantity);
-
-    const created = await prisma.reservation.create({
-      data: {
-        userId: user.id,
-        itemId,
-        quantity,
-        reservationDate: pickupDate,
-        pickupTime,
-        returnDate,
-        purpose,
-      },
-      include: itemWithCategory,
+      await assertSlotFree(item, pickupDate, returnDate, quantity, { client: tx });
+      return tx.reservation.create({
+        data: {
+          userId: user.id,
+          itemId,
+          quantity,
+          reservationDate: pickupDate,
+          pickupTime,
+          returnDate,
+          purpose,
+        },
+        include: itemWithCategory,
+      });
     });
     res.status(201).json(created);
   }),
@@ -169,18 +172,24 @@ router.patch(
     if (!existing || existing.userId !== req.user!.id) {
       throw new ApiError(404, "Reservation not found");
     }
-    if (existing.status !== "PENDING") {
-      throw new ApiError(409, "Only pending reservations can be cancelled");
-    }
+    const updated = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, existing.itemId);
+      const current = await tx.reservation.findUnique({ where: { id } });
+      if (!current || current.userId !== req.user!.id) {
+        throw new ApiError(404, "Reservation not found");
+      }
+      if (current.status !== "PENDING") {
+        throw new ApiError(409, "Only pending reservations can be cancelled");
+      }
 
-    const remarks = existing.remarks
-      ? `${existing.remarks} | Cancelled by borrower`
-      : "Cancelled by borrower";
-
-    const updated = await prisma.reservation.update({
-      where: { id },
-      data: { status: "CANCELLED", remarks },
-      include: itemWithCategory,
+      const remarks = current.remarks
+        ? `${current.remarks} | Cancelled by borrower`
+        : "Cancelled by borrower";
+      return tx.reservation.update({
+        where: { id },
+        data: { status: "CANCELLED", remarks },
+        include: itemWithCategory,
+      });
     });
 
     // The slot is free again - offer it to the next person waiting for it.
@@ -203,46 +212,84 @@ router.patch(
     const action = asEnum(body.action, "Action", DECISIONS);
     const cleanRemarks = body.remarks ? reqStr(body.remarks, "Remarks", { max: 300 }) : null;
 
-    const reservation = await prisma.reservation.findUnique({
-      where: { id },
-      include: { user: true, item: true },
-    });
-    if (!reservation) throw new ApiError(404, "Reservation not found");
-    if (reservation.status !== "PENDING") {
-      throw new ApiError(409, "Only pending reservations can be decided");
-    }
+    const request = await prisma.reservation.findUnique({ where: { id } });
+    if (!request) throw new ApiError(404, "Reservation not found");
+    const decision = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, request.itemId);
+      const cutoff = pendingHoldCutoff();
+      const reservation = await tx.reservation.findUnique({
+        where: { id },
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          item: true,
+        },
+      });
+      if (!reservation) throw new ApiError(404, "Reservation not found");
+      if (reservation.status !== "PENDING") {
+        throw new ApiError(409, "Only pending reservations can be decided");
+      }
 
-    if (action === "approve") {
-      // Re-check NOW rather than trusting the check done at submit time -
-      // the schedule may have filled up in the meantime.
-      const item = await prisma.item.findUnique({ where: { id: reservation.itemId } });
-      if (!item) throw new ApiError(404, "Equipment not found");
-      if (item.status !== "AVAILABLE") {
-        throw new ApiError(
-          409,
-          "This item is no longer available for reservation (maintenance or retired)",
+      if (reservation.createdAt <= cutoff) {
+        await tx.reservation.updateMany({
+          where: { id, status: "PENDING", createdAt: { lte: cutoff } },
+          data: {
+            status: "EXPIRED",
+            remarks: "Automatically expired after three days without a decision.",
+          },
+        });
+        return { expired: true as const, reservation };
+      }
+
+      if (action === "approve") {
+        const item = await tx.item.findUnique({
+          where: { id: reservation.itemId },
+        });
+        if (!item) throw new ApiError(404, "Equipment not found");
+        if (item.status !== "AVAILABLE") {
+          throw new ApiError(
+            409,
+            "This item is no longer available for reservation (maintenance or retired)",
+          );
+        }
+        await assertSlotFree(
+          item,
+          reservation.reservationDate,
+          reservation.returnDate,
+          reservation.quantity,
+          { client: tx, excludeReservationId: reservation.id },
         );
       }
-      await assertSlotFree(
-        item,
-        reservation.reservationDate,
-        reservation.returnDate,
-        reservation.quantity,
-        reservation.id, // <- never count this reservation against itself
+
+      const status: ReservationStatus =
+        action === "approve" ? "APPROVED" : "REJECTED";
+      const changed = await tx.reservation.updateMany({
+        where: { id, status: "PENDING", createdAt: { gt: cutoff } },
+        data: {
+          status,
+          decidedById: req.user!.id,
+          remarks: cleanRemarks ?? reservation.remarks,
+        },
+      });
+      if (changed.count !== 1)
+        throw new ApiError(409, "This reservation can no longer be decided");
+
+      const updated = await tx.reservation.findUniqueOrThrow({
+        where: { id },
+        include: { ...itemWithCategory, user: true, decidedBy: true },
+      });
+      return { expired: false as const, reservation: updated };
+    });
+
+    if (decision.expired) {
+      await releaseSlot(request.itemId);
+      throw new ApiError(
+        409,
+        "This pending reservation expired after three days and can no longer be approved.",
       );
     }
 
-    const status: ReservationStatus = action === "approve" ? "APPROVED" : "REJECTED";
-    const updated = await prisma.reservation.update({
-      where: { id },
-      data: {
-        status,
-        decidedById: req.user!.id,
-        remarks: cleanRemarks ?? reservation.remarks,
-      },
-      include: { ...itemWithCategory, user: true, decidedBy: true },
-    });
-
+    const reservation = decision.reservation;
+    const status = reservation.status;
     await sendMail(
       reservation.user.email,
       action === "approve"
@@ -257,7 +304,7 @@ router.patch(
     // (it moves into a holding status), so only reject passes the slot on.
     if (action === "reject") await releaseSlot(reservation.itemId);
 
-    const { user, decidedBy, ...rest } = updated;
+    const { user, decidedBy, ...rest } = reservation;
     res.json({
       ...rest,
       user: sanitizeUser(user),
@@ -275,33 +322,44 @@ router.patch(
   requireAdmin,
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
-    const reservation = await prisma.reservation.findUnique({
-      where: { id },
-      include: { user: true, item: true },
-    });
-    if (!reservation) throw new ApiError(404, "Reservation not found");
-    if (reservation.status !== "APPROVED") {
-      throw new ApiError(409, "Only approved reservations can be checked out");
-    }
-
-    const item = await prisma.item.findUnique({ where: { id: reservation.itemId } });
-    if (!item) throw new ApiError(404, "Equipment not found");
-    if (item.status !== "AVAILABLE") {
-      throw new ApiError(409, "This item cannot be checked out (maintenance or retired)");
-    }
-    await assertSlotFree(
-      item,
-      reservation.reservationDate,
-      reservation.returnDate,
-      reservation.quantity,
-      reservation.id,
-    );
+    const existing = await prisma.reservation.findUnique({ where: { id } });
+    if (!existing) throw new ApiError(404, "Reservation not found");
 
     const result = await prisma.$transaction(async (tx) => {
+      await lockItemForHold(tx, existing.itemId);
+      const reservation = await tx.reservation.findUnique({
+        where: { id },
+        include: { user: true, item: true },
+      });
+      if (!reservation) throw new ApiError(404, "Reservation not found");
+      if (reservation.status !== "APPROVED") {
+        throw new ApiError(409, "Only approved reservations can be checked out");
+      }
+      if (reservation.item.status !== "AVAILABLE") {
+        throw new ApiError(409, "This item cannot be checked out (maintenance or retired)");
+      }
+      await assertSlotFree(
+        reservation.item,
+        reservation.reservationDate,
+        reservation.returnDate,
+        reservation.quantity,
+        { client: tx, excludeReservationId: reservation.id },
+      );
+
+      const claimed = await tx.reservation.updateMany({
+        where: { id, status: "APPROVED" },
+        data: { status: "COMPLETED" },
+      });
+      if (claimed.count !== 1)
+        throw new ApiError(409, "This reservation has already been checked out");
+
       // Guarded decrement: the WHERE clause makes this atomic, so two
       // simultaneous checkouts can never drive availableQuantity negative.
       const decremented = await tx.item.updateMany({
-        where: { id: reservation.itemId, availableQuantity: { gte: reservation.quantity } },
+        where: {
+          id: reservation.itemId,
+          availableQuantity: { gte: reservation.quantity },
+        },
         data: { availableQuantity: { decrement: reservation.quantity } },
       });
       if (decremented.count === 0) {
@@ -326,7 +384,6 @@ router.patch(
       const updated = await tx.reservation.update({
         where: { id },
         data: {
-          status: "COMPLETED",
           loanId: loan.id,
           pickedUpAt: new Date(),
           decidedById: reservation.decidedById ?? req.user!.id,
@@ -334,16 +391,21 @@ router.patch(
         include: itemWithCategory,
       });
 
-      return { loan, reservation: updated };
+      return {
+        loan,
+        reservation: updated,
+        user: reservation.user,
+        item: reservation.item,
+      };
     });
 
     await sendMail(
-      reservation.user.email,
+      result.user.email,
       "Equipment collected",
-      `Dear ${reservation.user.name},\n\n"${reservation.item.name}" x${reservation.quantity} has been issued to you. It is due back on ${prettyDate(reservation.returnDate)}.\n\nEquipment Desk`,
+      `Dear ${result.user.name},\n\n"${result.item.name}" x${result.reservation.quantity} has been issued to you. It is due back on ${prettyDate(result.loan.returnDate)}.\n\nEquipment Desk`,
     );
 
-    res.json(result);
+    res.json({ loan: result.loan, reservation: result.reservation });
   }),
 );
 

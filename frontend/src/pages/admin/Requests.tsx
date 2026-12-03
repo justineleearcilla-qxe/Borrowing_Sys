@@ -11,6 +11,7 @@ const TABS: Array<{ key: string; label: string }> = [
   { key: 'OVERDUE', label: 'Overdue' },
   { key: 'RETURNED', label: 'Returned' },
   { key: 'REJECTED', label: 'Rejected' },
+  { key: 'EXPIRED', label: 'Expired' },
 ]
 
 export default function AdminRequests() {
@@ -196,7 +197,7 @@ export default function AdminRequests() {
                         {(l.status === 'BORROWED' || l.status === 'OVERDUE') && (
                           <span className="text-xs text-slate-500">Use Check-out / Return for return</span>
                         )}
-                        {['RETURNED', 'REJECTED'].includes(l.status) && <span className="text-xs text-slate-300">No actions</span>}
+                        {['RETURNED', 'REJECTED', 'EXPIRED'].includes(l.status) && <span className="text-xs text-slate-300">No actions</span>}
                       </div>
                     </td>
                   </tr>

@@ -1,14 +1,13 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt, { SignOptions } from "jsonwebtoken";
-import { Role } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { env } from "../config/env";
 import { requireAuth } from "../middleware/auth";
 import { rateLimit } from "../middleware/rateLimit";
 import { ApiError, asyncHandler } from "../utils/http";
 import { sanitizeUser } from "../utils/serialize";
-import { asEmail, asEnum, asPassword, optStr, reqStr } from "../utils/validate";
+import { asEmail, asPassword, optStr, reqStr } from "../utils/validate";
 
 const router = Router();
 
@@ -30,7 +29,7 @@ router.post(
   "/register",
   authLimiter,
   asyncHandler(async (req, res) => {
-    const { name, email, password, role, department } = (req.body ??
+    const { name, email, password, department } = (req.body ??
       {}) as Record<string, unknown>;
 
     // --- validation: format, length, whitelist ---
@@ -44,10 +43,6 @@ router.post(
     const displayName = reqStr(name, "Name", { min: 2, max: 120 });
     // asPassword enforces 8..128 chars; bcrypt only ever hashes 72 bytes.
     const plainPassword = asPassword(password);
-    // Whitelist - the public form can never create an ADMIN, and a bogus
-    // value now fails loudly instead of being silently coerced.
-    const requested = role === undefined || role === null || role === "" ? "STUDENT" : role;
-    const selectedRole: Role = asEnum(requested, "Role", ["STUDENT", "FACULTY"] as const);
     const departmentName = optStr(department, "Department", 80);
 
     const existing = await prisma.user.findUnique({
@@ -62,7 +57,7 @@ router.post(
         name: displayName,
         email: normalizedEmail,
         passwordHash,
-        role: selectedRole,
+        role: "STUDENT",
         status: "PENDING",
         department: departmentName,
       },
@@ -88,7 +83,13 @@ router.post(
     }
 
     const normalizedEmail = asEmail(email);
-    if (!normalizedEmail.endsWith(env.SCHOOL_EMAIL_DOMAIN)) {
+    const usesCurrentDomain = normalizedEmail.endsWith(env.SCHOOL_EMAIL_DOMAIN);
+    const legacyLoginAllowed =
+      env.LEGACY_SCHOOL_EMAIL_DOMAIN !== "" &&
+      env.LEGACY_SCHOOL_EMAIL_LOGIN_UNTIL !== null &&
+      Date.now() < env.LEGACY_SCHOOL_EMAIL_LOGIN_UNTIL.getTime() &&
+      normalizedEmail.endsWith(env.LEGACY_SCHOOL_EMAIL_DOMAIN);
+    if (!usesCurrentDomain && !legacyLoginAllowed) {
       throw new ApiError(401, "Use your school email address to sign in");
     }
     const user = await prisma.user.findUnique({

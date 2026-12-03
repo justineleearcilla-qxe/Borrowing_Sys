@@ -21,6 +21,62 @@ import {
 import { CategoryIcon } from "../components/CategoryIcon";
 import { Icon } from "../components/Icon";
 
+interface WindowAvailability {
+  totalQuantity: number;
+  heldQuantity: number;
+  availableQuantity: number;
+  pendingHoldDays: number;
+}
+
+function useWindowAvailability(
+  itemId: string | undefined,
+  start: string,
+  end: string,
+  refresh: number,
+) {
+  const [availability, setAvailability] = useState<WindowAvailability | null>(
+    null,
+  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!itemId || !start || !end || end <= start) {
+      setAvailability(null);
+      setLoading(false);
+      setError("");
+      return;
+    }
+
+    let cancelled = false;
+    setAvailability(null);
+    setLoading(true);
+    setError("");
+    const timer = window.setTimeout(() => {
+      api
+        .get<WindowAvailability>(`/items/${itemId}/availability`, {
+          params: { start, end },
+        })
+        .then((response) => {
+          if (!cancelled) setAvailability(response.data);
+        })
+        .catch((cause) => {
+          if (!cancelled) setError(apiErrorMessage(cause));
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [itemId, start, end, refresh]);
+
+  return { availability, loading, error };
+}
+
 export default function ItemDetail() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -50,6 +106,7 @@ export default function ItemDetail() {
   // A 409 means the window is genuinely taken - that is the only case where
   // joining the waitlist can actually help, so it gates the offer below.
   const [resConflict, setResConflict] = useState(false);
+  const [availabilityRefresh, setAvailabilityRefresh] = useState(0);
   const [joining, setJoining] = useState(false);
   const [joinNotice, setJoinNotice] = useState<{
     tone: "success" | "error";
@@ -61,6 +118,34 @@ export default function ItemDetail() {
   const maxPickupDate = toDateInput(
     new Date(Date.now() + 180 * 24 * 60 * 60 * 1000),
   );
+  const borrowWindow = useWindowAvailability(
+    id,
+    form.dateNeeded,
+    form.returnDate,
+    availabilityRefresh,
+  );
+  const reservationWindow = useWindowAvailability(
+    id,
+    resForm.reservationDate,
+    resForm.returnDate,
+    availabilityRefresh,
+  );
+
+  useEffect(() => {
+    if (!borrowWindow.availability) return;
+    const maxQuantity = Math.max(
+      1,
+      Math.min(
+        item?.totalQuantity ?? 1,
+        borrowWindow.availability.availableQuantity,
+      ),
+    );
+    setForm((current) =>
+      Number(current.quantity) > maxQuantity
+        ? { ...current, quantity: String(maxQuantity) }
+        : current,
+    );
+  }, [borrowWindow.availability, item?.totalQuantity]);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,8 +162,7 @@ export default function ItemDetail() {
     () =>
       Boolean(user) &&
       !user?.isBlacklisted &&
-      item?.status === "AVAILABLE" &&
-      (item?.availableQuantity ?? 0) > 0,
+      item?.status === "AVAILABLE",
     [user, item],
   );
 
@@ -94,6 +178,15 @@ export default function ItemDetail() {
     e.preventDefault();
     setFormError("");
     setSuccess("");
+    if (
+      borrowWindow.availability &&
+      Number(form.quantity) > borrowWindow.availability.availableQuantity
+    ) {
+      setFormError(
+        `Only ${borrowWindow.availability.availableQuantity} unit(s) are available for those dates.`,
+      );
+      return;
+    }
     setBusy(true);
     try {
       await api.post("/loans", {
@@ -104,6 +197,7 @@ export default function ItemDetail() {
         returnDate: form.returnDate || form.dateNeeded,
       });
       setSuccess("Request submitted. You can track its status under My Loans.");
+      setAvailabilityRefresh((version) => version + 1);
       setForm({
         quantity: "1",
         purpose: "",
@@ -147,6 +241,7 @@ export default function ItemDetail() {
         purpose: resForm.purpose,
       });
       setResSuccess("Reservation requested. Track it under My Reservations.");
+      setAvailabilityRefresh((version) => version + 1);
       setResForm((f) => ({ ...f, quantity: "1", purpose: "", pickupTime: "" }));
     } catch (err) {
       const failure = apiError(err);
@@ -195,7 +290,7 @@ export default function ItemDetail() {
     ["Category", item.category.name],
     ["Department", item.department ?? "-"],
     ["Total quantity", String(item.totalQuantity)],
-    ["Available", String(item.availableQuantity)],
+    ["Available now", String(item.availableQuantity)],
     ...(item.availableQuantity === 0 && item.nextAvailableDate
       ? ([["Next available", formatDate(item.nextAvailableDate)]] as Array<
           [string, string]
@@ -240,8 +335,8 @@ export default function ItemDetail() {
               {item.status === "AVAILABLE" && (
                 <Badge tone={item.availableQuantity > 0 ? "green" : "red"}>
                   {item.availableQuantity > 0
-                    ? `${item.availableQuantity} available`
-                    : "Fully borrowed"}
+                    ? `${item.availableQuantity} available now`
+                    : "None available now"}
                 </Badge>
               )}
             </div>
@@ -297,7 +392,16 @@ export default function ItemDetail() {
                       }
                     >
                       {Array.from(
-                        { length: item.availableQuantity },
+                        {
+                          length: Math.max(
+                            1,
+                            Math.min(
+                              item.totalQuantity,
+                              borrowWindow.availability?.availableQuantity ??
+                                item.totalQuantity,
+                            ),
+                          ),
+                        },
                         (_, i) => i + 1,
                       ).map((n) => (
                         <option key={n} value={n}>
@@ -341,27 +445,52 @@ export default function ItemDetail() {
                       />
                     </Field>
                   </div>
-                    <Button type="submit" className="w-full" disabled={busy}>
-                      {busy ? "Submitting..." : "Submit request"}
+                  <p
+                    className="border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {borrowWindow.loading
+                      ? "Checking availability for these dates..."
+                      : borrowWindow.error
+                        ? `Date availability could not be checked: ${borrowWindow.error} The server will still verify capacity when you submit.`
+                        : borrowWindow.availability
+                          ? `${borrowWindow.availability.availableQuantity} of ${borrowWindow.availability.totalQuantity} unit(s) are available for these dates. Pending requests hold capacity for ${borrowWindow.availability.pendingHoldDays} days.`
+                          : "Choose a return date after the date needed to check availability."}
+                  </p>
+                  <Button
+                    type="submit"
+                    className="w-full"
+                    disabled={
+                      busy ||
+                      borrowWindow.loading ||
+                      (!borrowWindow.availability && !borrowWindow.error) ||
+                      (borrowWindow.availability !== null &&
+                        Number(form.quantity) >
+                          borrowWindow.availability.availableQuantity)
+                    }
+                  >
+                    {busy ? "Submitting..." : "Submit request"}
+                  </Button>
+                  {borrowable && !inCart(item.id) && (
+                    <Button
+                      variant="secondary"
+                      className="w-full"
+                      onClick={() => addToCart(item)}
+                    >
+                      <Icon name="cart" className="h-4 w-4" />
+                      Add to cart
                     </Button>
-                    {borrowable && !inCart(item.id) && (
-                      <Button
-                        variant="secondary"
-                        className="w-full"
-                        onClick={() => addToCart(item)}
-                      >
-                        <Icon name="cart" className="h-4 w-4" />
-                        Add to cart
-                      </Button>
-                    )}
-                    {borrowable && inCart(item.id) && (
-                      <p className="text-xs text-emerald-700">
-                        This item is already in your cart.
-                      </p>
-                    )}
+                  )}
+                  {borrowable && inCart(item.id) && (
+                    <p className="text-xs text-emerald-700">
+                      This item is already in your cart.
+                    </p>
+                  )}
                   <p className="text-xs text-slate-400">
                     Requests go to the equipment desk for approval. You will be
-                    notified of the decision.
+                    notified of the decision. Availability is rechecked when
+                    the request is submitted.
                   </p>
                 </form>
               </>
@@ -432,11 +561,11 @@ export default function ItemDetail() {
                 )}
                 {item.availableQuantity === 0 && (
                   <Alert tone="info">
-                    Every unit is out right now
+                    No units are available right now
                     {item.nextAvailableDate
-                      ? ` (back ${formatDate(item.nextAvailableDate)})`
+                      ? ` (a unit is next expected ${formatDate(item.nextAvailableDate)})`
                       : ""}
-                    . Reserving holds the next free window for you.
+                    . The selected date window is checked separately.
                   </Alert>
                 )}
                 <form
@@ -523,10 +652,24 @@ export default function ItemDetail() {
                       />
                     </Field>
                   </div>
+                  <p
+                    className="border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 sm:col-span-3"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {reservationWindow.loading
+                      ? "Checking availability for these dates..."
+                      : reservationWindow.error
+                        ? `Date availability could not be checked: ${reservationWindow.error} The server will still verify capacity when you submit.`
+                        : reservationWindow.availability
+                          ? `${reservationWindow.availability.availableQuantity} of ${reservationWindow.availability.totalQuantity} unit(s) are available for these dates. Pending requests hold capacity for ${reservationWindow.availability.pendingHoldDays} days.`
+                          : "Choose valid pickup and return dates to check availability."}
+                  </p>
                   <div className="flex flex-col gap-3 sm:col-span-3 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-xs text-slate-400">
-                      The equipment desk approves or rejects each hold. You can
-                      cancel a pending reservation at any time.
+                      The equipment desk approves or rejects each hold. Pending
+                      reservations expire after three days if not decided.
+                      Availability is rechecked when you submit.
                     </p>
                     <Button type="submit" disabled={resBusy}>
                       {resBusy ? "Reserving..." : "Reserve item"}

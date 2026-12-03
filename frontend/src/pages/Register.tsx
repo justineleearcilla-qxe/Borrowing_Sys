@@ -11,7 +11,6 @@ export default function Register() {
     email: "",
     password: "",
     confirm: "",
-    role: "STUDENT",
     department: "",
   });
   const [error, setError] = useState("");
@@ -37,7 +36,6 @@ export default function Register() {
         name: form.name,
         email: form.email,
         password: form.password,
-        role: form.role,
         department: form.department || undefined,
       });
       setRegistered(true);
@@ -64,7 +62,7 @@ export default function Register() {
           </p>
           <h1 className="text-2xl font-bold text-white">Create your account</h1>
           <p className="text-sm text-slate-300">
-            Registration requires a valid school email address
+            Register with your CSPC email ending in @my.cspc.edu.ph
           </p>
         </div>
         {registered ? (
@@ -96,7 +94,7 @@ export default function Register() {
               type="email"
               value={form.email}
               onChange={(e) => set("email", e.target.value)}
-              placeholder="you@school.edu"
+              placeholder="you@my.cspc.edu.ph"
               required
             />
           </Field>
@@ -145,24 +143,29 @@ export default function Register() {
               </div>
             </Field>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="I am a">
-              <Select
-                value={form.role}
-                onChange={(e) => set("role", e.target.value)}
-              >
-                <option value="STUDENT">Student</option>
-                <option value="FACULTY">Faculty</option>
-              </Select>
-            </Field>
-            <Field label="Department (optional)">
-              <Input
-                value={form.department}
-                onChange={(e) => set("department", e.target.value)}
-                placeholder="e.g. Computer Science"
-              />
-            </Field>
-          </div>
+          <Field label="College / Department (optional)">
+            <Select
+              value={form.department}
+              onChange={(e) => set("department", e.target.value)}
+            >
+              <option value="">Select your college</option>
+              <option value="College of Engineering and Architecture (CEA)">
+                College of Engineering and Architecture (CEA)
+              </option>
+              <option value="College of Computer Studies (CCS)">
+                College of Computer Studies (CCS)
+              </option>
+              <option value="College of Health Sciences (CHS)">
+                College of Health Sciences (CHS)
+              </option>
+              <option value="College of Tourism, Hospitality, and Business Management (CTHBM)">
+                College of Tourism, Hospitality, and Business Management (CTHBM)
+              </option>
+              <option value="College of Arts and Science (CAS)">
+                College of Arts and Science (CAS)
+              </option>
+            </Select>
+          </Field>
           <Button type="submit" className="w-full" disabled={busy}>
             {busy ? "Creating account..." : "Register"}
           </Button>
