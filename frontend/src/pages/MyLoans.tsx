@@ -194,7 +194,7 @@ export default function MyLoans() {
     <>
       <PageHeader
         title="My Loans"
-        description="Track your borrow requests and their current status."
+        description="Track your requests. Bring your school ID when collecting equipment, and return items to the desk for a condition check."
         actions={
           <Link to="/catalog">
             <Button variant="secondary">

@@ -25,7 +25,7 @@ choosing a plan; this guide does not assume a particular provider or free tier.
 ## 0. Check the project first
 
 - The backend scripts are `prisma:generate`, `prisma:deploy`, `build`,
-  `start`, `seed`, and `seed:admin`.
+  `start`, `seed`, `seed:admin`, and `seed:catalog`.
 - The backend listens on Render's `PORT`; do not set `PORT` manually.
 - CORS reads `CLIENT_ORIGIN`; set it to the second frontend's exact origin.
 - The frontend reads `VITE_API_URL` at build time.
@@ -36,6 +36,9 @@ choosing a plan; this guide does not assume a particular provider or free tier.
 - Use `npm run seed:admin` only once for a new database. It requires a
   unique, school-domain admin email and a 12-character minimum password, and
   refuses to run if an admin already exists.
+- To add demo categories and inventory without demo accounts or loans, run
+  `npm run seed:catalog` once against this instance's database. It does not
+  overwrite existing item quantities.
 
 ## 1. Database
 
@@ -94,9 +97,14 @@ environment connected to the second database. Supply `DATABASE_URL`,
 `SCHOOL_EMAIL_DOMAIN` through a trusted temporary environment. Do not put
 secrets in command arguments, source files, screenshots, or logs. Unset the
 temporary values after the command. This creates the admin and default
-categories, but no demo users, loans, or inventory. Add the real inventory
-through the admin UI. The bootstrap refuses to create a second admin or
-overwrite an existing account.
+categories, but no demo users, loans, or inventory. The bootstrap refuses to
+create a second admin or overwrite an existing account.
+
+If you want demo inventory, run `npm run seed:catalog` from an authorized
+environment connected to the second database. It adds the default categories
+and sample equipment without creating demo accounts or loans. New items are
+created, while existing item quantities are left unchanged. Otherwise, add
+inventory through the admin UI.
 
 ## 3. Test the backend
 

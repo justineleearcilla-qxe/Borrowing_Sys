@@ -2,13 +2,11 @@ import { PrismaClient, ItemCondition, ItemStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { CATEGORIES } from "./seed-data";
 
-const prisma = new PrismaClient();
-
 function days(n: number): Date {
   return new Date(Date.now() + n * 24 * 60 * 60 * 1000);
 }
 
-const ITEMS: Array<{
+export const ITEMS: Array<{
   code: string;
   name: string;
   categorySlug: string;
@@ -277,7 +275,7 @@ const ITEMS: Array<{
   },
 ];
 
-const IMAGE_URLS: Record<string, string> = {
+export const IMAGE_URLS: Record<string, string> = {
   "EQ-1001":
     "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Beach_volleyball_ball.jpg/960px-Beach_volleyball_ball.jpg",
   "EQ-1002":
@@ -326,7 +324,7 @@ const IMAGE_URLS: Record<string, string> = {
     "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/A_Frame_Tent_for_Construction_.jpg/960px-A_Frame_Tent_for_Construction_.jpg",
 };
 
-async function main() {
+async function main(prisma: PrismaClient) {
   const passwordHash = await bcrypt.hash("Password123!", 10);
 
   const admin = await prisma.user.upsert({
@@ -646,11 +644,14 @@ async function main() {
   console.log("Seed complete.");
 }
 
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+if (require.main === module) {
+  const prisma = new PrismaClient();
+  main(prisma)
+    .catch((e) => {
+      console.error(e);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

@@ -116,7 +116,7 @@ export default function MyReservations() {
     <>
       <PageHeader
         title="My Reservations"
-        description="Hold a specific unit for the date you need it."
+        description="Hold a unit for your chosen date. Bring your school ID to the equipment desk when collecting an approved reservation."
         actions={
           <Link to="/catalog">
             <Button variant="secondary">

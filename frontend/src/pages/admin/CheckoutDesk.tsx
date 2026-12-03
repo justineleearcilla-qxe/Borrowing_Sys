@@ -35,14 +35,12 @@ function LoanActions({
   busy,
   onApprove,
   onCheckout,
-  onQuickReturn,
   onReturn,
 }: {
   loan: Loan;
   busy: boolean;
   onApprove: (loan: Loan) => void;
   onCheckout: (loan: Loan) => void;
-  onQuickReturn: (loan: Loan) => void;
   onReturn: (loan: Loan) => void;
 }) {
   return (
@@ -63,24 +61,14 @@ function LoanActions({
         </Button>
       )}
       {(loan.status === "BORROWED" || loan.status === "OVERDUE") && (
-        <>
-          <Button
-            variant="success"
-            size="sm"
-            disabled={busy}
-            onClick={() => onQuickReturn(loan)}
-          >
-            Quick return
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            onClick={() => onReturn(loan)}
-          >
-            Return with outcome
-          </Button>
-        </>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          onClick={() => onReturn(loan)}
+        >
+          Process return
+        </Button>
       )}
     </div>
   );
@@ -100,9 +88,12 @@ export default function AdminCheckoutDesk() {
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [checkoutLoan, setCheckoutLoan] = useState<Loan | null>(null);
+  const [checkoutVerified, setCheckoutVerified] = useState(false);
   const [returnLoan, setReturnLoan] = useState<Loan | null>(null);
   const [returnOutcome, setReturnOutcome] = useState("OK");
   const [returnNote, setReturnNote] = useState("");
+  const [returnVerified, setReturnVerified] = useState(false);
 
   const todayKey = localDateKey(new Date());
   const selectedResult =
@@ -226,26 +217,30 @@ export default function AdminCheckoutDesk() {
       `Request #${loan.id} approved.`,
     );
 
-  const checkout = (loan: Loan) =>
-    performAction(
+  function openCheckout(loan: Loan) {
+    setCheckoutLoan(loan);
+    setCheckoutVerified(false);
+  }
+
+  async function submitCheckout() {
+    if (!checkoutLoan || !checkoutVerified) return;
+    const loan = checkoutLoan;
+    setCheckoutLoan(null);
+    setCheckoutVerified(false);
+    await performAction(
       `loan-${loan.id}`,
       () => api.patch(`/loans/${loan.id}/checkout`),
       `${loan.item.name} checked out to ${loan.user?.name}.`,
     );
-
-  const quickReturn = (loan: Loan) =>
-    performAction(
-      `loan-${loan.id}`,
-      () => api.patch(`/loans/${loan.id}/return`, { outcome: "OK" }),
-      `${loan.item.name} returned by ${loan.user?.name}.`,
-    );
+  }
 
   async function submitReturn() {
-    if (!returnLoan) return;
+    if (!returnLoan || !returnVerified) return;
     const loan = returnLoan;
     setReturnLoan(null);
     setReturnNote("");
     setReturnOutcome("OK");
+    setReturnVerified(false);
     await performAction(
       `loan-${loan.id}`,
       () =>
@@ -268,6 +263,7 @@ export default function AdminCheckoutDesk() {
     setReturnLoan(loan);
     setReturnOutcome("OK");
     setReturnNote("");
+    setReturnVerified(false);
   }
 
   function renderLoan(loan: Loan) {
@@ -293,8 +289,7 @@ export default function AdminCheckoutDesk() {
           loan={loan}
           busy={busyKey === `loan-${loan.id}`}
           onApprove={(value) => void approve(value)}
-          onCheckout={(value) => void checkout(value)}
-          onQuickReturn={(value) => void quickReturn(value)}
+          onCheckout={openCheckout}
           onReturn={openReturn}
         />
       </div>
@@ -305,7 +300,7 @@ export default function AdminCheckoutDesk() {
     <>
       <PageHeader
         title="Check-out / Return"
-        description="Find equipment or a borrower to review open loans and process desk activity."
+        description="Ask borrowers to show their school ID and match their name to the approved loan before handoff. Inspect returned equipment and record its condition."
       />
       {notice && (
         <div className="mb-4">
@@ -476,6 +471,57 @@ export default function AdminCheckoutDesk() {
       </Card>
 
       <Modal
+        open={Boolean(checkoutLoan)}
+        onClose={() => setCheckoutLoan(null)}
+        title="Verify borrower before checkout"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCheckoutLoan(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={
+                !checkoutVerified ||
+                busyKey === `loan-${checkoutLoan?.id}`
+              }
+              onClick={() => void submitCheckout()}
+            >
+              Confirm checkout
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Ask the borrower to present their school ID and match their name to
+            this approved loan before handing over the equipment.
+          </p>
+          <div className="border border-slate-200 p-3 text-sm">
+            <p className="font-semibold text-slate-800">
+              {checkoutLoan?.user?.name}
+            </p>
+            <p className="mt-1 text-slate-600">
+              {checkoutLoan?.item.name} · {checkoutLoan?.item.code} · Qty{" "}
+              {checkoutLoan?.quantity}
+            </p>
+          </div>
+          <label
+            htmlFor="checkout-borrower-verified"
+            className="flex items-start gap-2 text-sm text-slate-700"
+          >
+            <input
+              id="checkout-borrower-verified"
+              type="checkbox"
+              className="mt-1 h-4 w-4 rounded-none accent-primary-800"
+              checked={checkoutVerified}
+              onChange={(event) => setCheckoutVerified(event.target.checked)}
+            />
+            I matched the borrower’s school ID to the name on this loan.
+          </label>
+        </div>
+      </Modal>
+
+      <Modal
         open={Boolean(returnLoan)}
         onClose={() => setReturnLoan(null)}
         title={`Process return #${returnLoan?.id ?? ""}`}
@@ -486,7 +532,9 @@ export default function AdminCheckoutDesk() {
             </Button>
             <Button
               variant="success"
-              disabled={busyKey === `loan-${returnLoan?.id}`}
+              disabled={
+                !returnVerified || busyKey === `loan-${returnLoan?.id}`
+              }
               onClick={() => void submitReturn()}
             >
               Confirm return
@@ -494,6 +542,14 @@ export default function AdminCheckoutDesk() {
           </>
         }
       >
+        <div className="mb-4 border border-slate-200 p-3 text-sm">
+          <p className="font-semibold text-slate-800">
+            {returnLoan?.item.name} · {returnLoan?.item.code}
+          </p>
+          <p className="mt-1 text-slate-600">
+            Borrower: {returnLoan?.user?.name}
+          </p>
+        </div>
         <Field label="Return outcome">
           <Select
             value={returnOutcome}
@@ -511,6 +567,19 @@ export default function AdminCheckoutDesk() {
             placeholder="Details about the return or damage..."
           />
         </Field>
+        <label
+          htmlFor="return-condition-verified"
+          className="mt-4 flex items-start gap-2 text-sm text-slate-700"
+        >
+          <input
+            id="return-condition-verified"
+            type="checkbox"
+            className="mt-1 h-4 w-4 rounded-none accent-primary-800"
+            checked={returnVerified}
+            onChange={(event) => setReturnVerified(event.target.checked)}
+          />
+          I matched the returned item to this loan and checked its condition.
+        </label>
       </Modal>
     </>
   );

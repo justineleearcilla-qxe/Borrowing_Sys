@@ -298,7 +298,7 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/15 bg-primary-900/90 shadow-2xl backdrop-blur-2xl lg:flex">
+      <aside className="sidebar-shell fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/15 bg-primary-900/90 shadow-2xl backdrop-blur-2xl lg:flex">
         <div className="flex items-start justify-between gap-3 border-b border-white/10 px-4 py-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <img
@@ -337,7 +337,7 @@ export default function Layout() {
             className="absolute inset-0 bg-slate-900/60"
             onClick={() => setOpen(false)}
           />
-          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-primary-900/95 shadow-xl backdrop-blur-2xl">
+          <aside className="sidebar-shell absolute inset-y-0 left-0 flex w-64 flex-col bg-primary-900/95 shadow-xl backdrop-blur-2xl">
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
               <span className="flex items-center gap-2 text-sm font-bold text-white">
                 <img
