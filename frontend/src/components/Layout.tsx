@@ -313,7 +313,7 @@ export default function Layout() {
                 CSPC
               </p>
               <p className="mt-1 text-[9px] leading-tight text-slate-300">
-                Equipment Borrowing System
+                EquipHub
               </p>
             </div>
           </div>

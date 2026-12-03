@@ -43,7 +43,7 @@ export default function Login() {
           </p>
           <p className="text-xs text-slate-300">Nabua, Camarines Sur</p>
           <h1 className="mt-2 text-xl font-bold text-white">
-            Equipment Borrowing System
+            EquipHub
           </h1>
           <p className="text-sm text-slate-300">
             Your campus equipment desk, online
