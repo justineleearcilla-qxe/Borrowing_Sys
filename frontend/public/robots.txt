@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://equiphub-cspc.onrender.com/sitemap.xml
