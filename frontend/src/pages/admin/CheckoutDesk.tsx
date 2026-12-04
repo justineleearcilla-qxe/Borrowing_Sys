@@ -90,16 +90,10 @@ export default function AdminCheckoutDesk() {
   const [notice, setNotice] = useState("");
   const [checkoutLoan, setCheckoutLoan] = useState<Loan | null>(null);
   const [checkoutVerified, setCheckoutVerified] = useState(false);
-  const [checkoutCode, setCheckoutCode] = useState("");
   const [returnLoan, setReturnLoan] = useState<Loan | null>(null);
   const [returnOutcome, setReturnOutcome] = useState("OK");
   const [returnNote, setReturnNote] = useState("");
-  const [returnCode, setReturnCode] = useState("");
-  const [returnIdentityVerified, setReturnIdentityVerified] = useState(false);
-  const [returnConditionVerified, setReturnConditionVerified] = useState(false);
-  const [pickupReservation, setPickupReservation] = useState<Reservation | null>(null);
-  const [pickupCode, setPickupCode] = useState("");
-  const [pickupVerified, setPickupVerified] = useState(false);
+  const [returnVerified, setReturnVerified] = useState(false);
 
   const todayKey = localDateKey(new Date());
   const selectedResult =
@@ -226,84 +220,50 @@ export default function AdminCheckoutDesk() {
   function openCheckout(loan: Loan) {
     setCheckoutLoan(loan);
     setCheckoutVerified(false);
-    setCheckoutCode("");
   }
 
   async function submitCheckout() {
-    if (!checkoutLoan || !checkoutVerified || checkoutCode.length !== 6) return;
+    if (!checkoutLoan || !checkoutVerified) return;
     const loan = checkoutLoan;
     setCheckoutLoan(null);
     setCheckoutVerified(false);
-    setCheckoutCode("");
     await performAction(
       `loan-${loan.id}`,
-      () =>
-        api.patch(`/loans/${loan.id}/checkout`, {
-          code: checkoutCode,
-          identityConfirmed: true,
-        }),
+      () => api.patch(`/loans/${loan.id}/checkout`),
       `${loan.item.name} checked out to ${loan.user?.name}.`,
     );
   }
 
   async function submitReturn() {
-    if (
-      !returnLoan ||
-      !returnIdentityVerified ||
-      !returnConditionVerified ||
-      returnCode.length !== 6
-    ) return;
+    if (!returnLoan || !returnVerified) return;
     const loan = returnLoan;
     setReturnLoan(null);
     setReturnNote("");
     setReturnOutcome("OK");
-    setReturnIdentityVerified(false);
-    setReturnConditionVerified(false);
-    setReturnCode("");
+    setReturnVerified(false);
     await performAction(
       `loan-${loan.id}`,
       () =>
         api.patch(`/loans/${loan.id}/return`, {
-          code: returnCode,
           outcome: returnOutcome,
           note: returnNote || undefined,
-          identityConfirmed: true,
-          conditionConfirmed: true,
         }),
       `${loan.item.name} returned (${returnOutcome}).`,
     );
   }
 
-  function openReservationPickup(reservation: Reservation) {
-    setPickupReservation(reservation);
-    setPickupCode("");
-    setPickupVerified(false);
-  }
-
-  async function submitReservationPickup() {
-    if (!pickupReservation || !pickupVerified || pickupCode.length !== 6) return;
-    const reservation = pickupReservation;
-    setPickupReservation(null);
-    setPickupCode("");
-    setPickupVerified(false);
-    await performAction(
+  const pickupReservation = (reservation: Reservation) =>
+    performAction(
       `reservation-${reservation.id}`,
-      () =>
-        api.patch(`/reservations/${reservation.id}/pickup`, {
-          code: pickupCode,
-          identityConfirmed: true,
-        }),
+      () => api.patch(`/reservations/${reservation.id}/pickup`),
       `${reservation.item.name} picked up by ${reservation.user?.name}.`,
     );
-  }
 
   function openReturn(loan: Loan) {
     setReturnLoan(loan);
     setReturnOutcome("OK");
     setReturnNote("");
-    setReturnCode("");
-    setReturnIdentityVerified(false);
-    setReturnConditionVerified(false);
+    setReturnVerified(false);
   }
 
   function renderLoan(loan: Loan) {
@@ -340,7 +300,7 @@ export default function AdminCheckoutDesk() {
     <>
       <PageHeader
         title="Check-out / Return"
-        description="At pickup or return, match the borrower’s school ID and one-time code to the exact record. Inspect returned equipment and record its condition."
+        description="Ask borrowers to show their school ID and match their name to the approved loan before handoff. Inspect returned equipment and record its condition."
       />
       {notice && (
         <div className="mb-4">
@@ -400,7 +360,7 @@ export default function AdminCheckoutDesk() {
                 <Button
                   size="sm"
                   disabled={busyKey === `reservation-${reservation.id}`}
-                  onClick={() => openReservationPickup(reservation)}
+                  onClick={() => void pickupReservation(reservation)}
                 >
                   {busyKey === `reservation-${reservation.id}`
                     ? "Processing..."
@@ -511,68 +471,6 @@ export default function AdminCheckoutDesk() {
       </Card>
 
       <Modal
-        open={Boolean(pickupReservation)}
-        onClose={() => setPickupReservation(null)}
-        title="Verify reservation pickup"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPickupReservation(null)}>
-              Cancel
-            </Button>
-            <Button
-              disabled={
-                !pickupVerified ||
-                pickupCode.length !== 6 ||
-                busyKey === `reservation-${pickupReservation?.id}`
-              }
-              onClick={() => void submitReservationPickup()}
-            >
-              Confirm pickup
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600">
-            Ask the borrower to show the pickup code from My Reservations and
-            match their school ID to this approved reservation.
-          </p>
-          <div className="border border-slate-200 p-3 text-sm">
-            <p className="font-semibold text-slate-800">
-              {pickupReservation?.user?.name}
-            </p>
-            <p className="mt-1 text-slate-600">
-              {pickupReservation?.item.name} · {pickupReservation?.item.code} ·
-              Qty {pickupReservation?.quantity}
-            </p>
-          </div>
-          <Field label="Six-digit pickup code">
-            <Input
-              value={pickupCode}
-              onChange={(event) => setPickupCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              aria-label="Six-digit pickup code"
-            />
-          </Field>
-          <label
-            htmlFor="reservation-borrower-verified"
-            className="flex items-start gap-2 text-sm text-slate-700"
-          >
-            <input
-              id="reservation-borrower-verified"
-              type="checkbox"
-              className="mt-1 h-4 w-4 rounded-none accent-primary-800"
-              checked={pickupVerified}
-              onChange={(event) => setPickupVerified(event.target.checked)}
-            />
-            I matched the borrower’s school ID to the name on this reservation.
-          </label>
-        </div>
-      </Modal>
-
-      <Modal
         open={Boolean(checkoutLoan)}
         onClose={() => setCheckoutLoan(null)}
         title="Verify borrower before checkout"
@@ -584,7 +482,6 @@ export default function AdminCheckoutDesk() {
             <Button
               disabled={
                 !checkoutVerified ||
-                checkoutCode.length !== 6 ||
                 busyKey === `loan-${checkoutLoan?.id}`
               }
               onClick={() => void submitCheckout()}
@@ -608,16 +505,6 @@ export default function AdminCheckoutDesk() {
               {checkoutLoan?.quantity}
             </p>
           </div>
-            <Field label="Six-digit pickup code">
-              <Input
-                value={checkoutCode}
-                onChange={(event) => setCheckoutCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                aria-label="Six-digit pickup code"
-              />
-            </Field>
           <label
             htmlFor="checkout-borrower-verified"
             className="flex items-start gap-2 text-sm text-slate-700"
@@ -646,10 +533,7 @@ export default function AdminCheckoutDesk() {
             <Button
               variant="success"
               disabled={
-                !returnIdentityVerified ||
-                !returnConditionVerified ||
-                returnCode.length !== 6 ||
-                busyKey === `loan-${returnLoan?.id}`
+                !returnVerified || busyKey === `loan-${returnLoan?.id}`
               }
               onClick={() => void submitReturn()}
             >
@@ -666,16 +550,6 @@ export default function AdminCheckoutDesk() {
             Borrower: {returnLoan?.user?.name}
           </p>
         </div>
-        <Field label="Six-digit return code">
-          <Input
-            value={returnCode}
-            onChange={(event) => setReturnCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            aria-label="Six-digit return code"
-          />
-        </Field>
         <Field label="Return outcome">
           <Select
             value={returnOutcome}
@@ -694,19 +568,6 @@ export default function AdminCheckoutDesk() {
           />
         </Field>
         <label
-          htmlFor="return-borrower-verified"
-          className="mt-4 flex items-start gap-2 text-sm text-slate-700"
-        >
-          <input
-            id="return-borrower-verified"
-            type="checkbox"
-            className="mt-1 h-4 w-4 rounded-none accent-primary-800"
-            checked={returnIdentityVerified}
-            onChange={(event) => setReturnIdentityVerified(event.target.checked)}
-          />
-          I matched the borrower’s school ID to the name on this loan.
-        </label>
-        <label
           htmlFor="return-condition-verified"
           className="mt-4 flex items-start gap-2 text-sm text-slate-700"
         >
@@ -714,8 +575,8 @@ export default function AdminCheckoutDesk() {
             id="return-condition-verified"
             type="checkbox"
             className="mt-1 h-4 w-4 rounded-none accent-primary-800"
-            checked={returnConditionVerified}
-            onChange={(event) => setReturnConditionVerified(event.target.checked)}
+            checked={returnVerified}
+            onChange={(event) => setReturnVerified(event.target.checked)}
           />
           I matched the returned item to this loan and checked its condition.
         </label>

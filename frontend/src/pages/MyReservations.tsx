@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
-import { useAuth } from "../context/AuthContext";
-import type {
-  IssuedDeskCode,
-  Reservation,
-  ReservationStatus,
-  WaitlistEntry,
-} from "../types";
+import type { Reservation, ReservationStatus, WaitlistEntry } from "../types";
 import {
   formatClock,
   formatDate,
@@ -23,10 +17,7 @@ import {
   Card,
   CardHeader,
   EmptyState,
-  Field,
-  Modal,
   PageHeader,
-  Select,
   Spinner,
 } from "../components/ui";
 import { Icon } from "../components/Icon";
@@ -34,7 +25,6 @@ import { Icon } from "../components/Icon";
 const ACTIVE_STATUSES: ReservationStatus[] = ["PENDING", "APPROVED"];
 
 export default function MyReservations() {
-  const { user } = useAuth();
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,23 +35,6 @@ export default function MyReservations() {
   );
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [pickupCodeId, setPickupCodeId] = useState<number | null>(null);
-  const [pickupCodes, setPickupCodes] = useState<Record<number, IssuedDeskCode>>({});
-  const [pickupModalOpen, setPickupModalOpen] = useState(false);
-  const [selectedReservationId, setSelectedReservationId] = useState<number | "">("");
-
-  const approvedReservations = useMemo(
-    () => reservations.filter((r) => r.status === "APPROVED"),
-    [reservations],
-  );
-  const selectedReservation = useMemo(
-    () =>
-      approvedReservations.find((r) => r.id === selectedReservationId) ?? null,
-    [approvedReservations, selectedReservationId],
-  );
-  const selectedPickupCode = selectedReservation
-    ? pickupCodes[selectedReservation.id]
-    : undefined;
 
   function load() {
     setLoading(true);
@@ -80,7 +53,7 @@ export default function MyReservations() {
   useEffect(load, []);
 
   async function cancel(id: number) {
-    if (!window.confirm("Cancel this uncollected reservation? This releases its held dates.")) return;
+    if (!window.confirm("Cancel this reservation?")) return;
     setCancellingId(id);
     setError("");
     setNotice("");
@@ -94,14 +67,16 @@ export default function MyReservations() {
     }
   }
 
-  /** Claim an offered slot; the resulting reservation is approved automatically. */
+  /** Turn an offered slot into a PENDING reservation. */
   async function claim(id: number) {
     setBusyId(id);
     setError("");
     setNotice("");
     try {
       await api.post(`/waitlist/${id}/claim`);
-      setNotice("Slot claimed and reservation approved. Generate a pickup code from the Upcoming tab.");
+      setNotice(
+        "Slot claimed - your reservation is waiting for approval. See the Upcoming tab.",
+      );
       load();
     } catch (e) {
       setError(apiErrorMessage(e));
@@ -127,37 +102,6 @@ export default function MyReservations() {
     }
   }
 
-  async function generatePickupCode(id: number) {
-    setPickupCodeId(id);
-    setError("");
-    setNotice("");
-    setSelectedReservationId(id);
-    setPickupModalOpen(true);
-    try {
-      const response = await api.post<IssuedDeskCode>(
-        `/desk-codes/reservations/${id}/checkout`,
-      );
-      setPickupCodes((current) => ({ ...current, [id]: response.data }));
-    } catch (e) {
-      setError(apiErrorMessage(e));
-    } finally {
-      setPickupCodeId(null);
-    }
-  }
-
-  function openPickupModal() {
-    setError("");
-    if (approvedReservations.length > 0) {
-      const stillValid = approvedReservations.some(
-        (r) => r.id === selectedReservationId,
-      );
-      if (!stillValid) setSelectedReservationId(approvedReservations[0].id);
-    } else {
-      setSelectedReservationId("");
-    }
-    setPickupModalOpen(true);
-  }
-
   const upcoming = useMemo(
     () => reservations.filter((r) => ACTIVE_STATUSES.includes(r.status)),
     [reservations],
@@ -172,22 +116,14 @@ export default function MyReservations() {
     <>
       <PageHeader
         title="My Reservations"
-        description="Eligible reservations are approved automatically. Generate a pickup code here and present it with your school ID at the equipment desk."
+        description="Hold a unit for your chosen date. Bring your school ID to the equipment desk when collecting an approved reservation."
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button
-              onClick={openPickupModal}
-              disabled={approvedReservations.length === 0}
-            >
-              Check-out / Pickup
+          <Link to="/catalog">
+            <Button variant="secondary">
+              <Icon name="arrow-left" className="h-4 w-4" />
+              Browse equipment
             </Button>
-            <Link to="/catalog">
-              <Button variant="secondary">
-                <Icon name="arrow-left" className="h-4 w-4" />
-                Browse equipment
-              </Button>
-            </Link>
-          </div>
+          </Link>
         }
       />
       {error && (
@@ -227,7 +163,7 @@ export default function MyReservations() {
         <CardHeader
           title={
             tab === "upcoming"
-              ? "Upcoming reservations"
+              ? "Upcoming and awaiting approval"
               : tab === "waitlist"
                 ? "Queued waitlist requests"
                 : "Past holds"
@@ -331,9 +267,7 @@ export default function MyReservations() {
           </div>
         ) : (
           <div className="divide-y divide-slate-200">
-            {shown.map((r) => {
-              const issuedCode = pickupCodes[r.id];
-              return (
+            {shown.map((r) => (
               <div key={r.id} className="px-4 py-4 sm:px-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -381,7 +315,7 @@ export default function MyReservations() {
                     <Badge tone={reservationStatusTone[r.status] as never}>
                       {r.status}
                     </Badge>
-                    {(r.status === "PENDING" || r.status === "APPROVED") && (
+                    {r.status === "PENDING" && (
                       <Button
                         variant="danger"
                         size="sm"
@@ -391,158 +325,13 @@ export default function MyReservations() {
                         {cancellingId === r.id ? "Cancelling..." : "Cancel"}
                       </Button>
                     )}
-                    {r.status === "APPROVED" && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => void generatePickupCode(r.id)}
-                        disabled={pickupCodeId === r.id}
-                      >
-                        {pickupCodeId === r.id
-                          ? "Generating..."
-                          : issuedCode
-                            ? "Generate new pickup code"
-                            : "Generate pickup code"}
-                      </Button>
-                    )}
-                    {issuedCode && r.status === "APPROVED" && (
-                      <div className="rounded border border-primary-200 bg-primary-50 px-3 py-2 text-right" role="status">
-                        <p className="text-xs font-semibold text-primary-900">Pickup code</p>
-                        <p className="font-mono text-lg font-bold tracking-[0.25em] text-primary-950">
-                          {issuedCode.code}
-                        </p>
-                        <p className="text-[11px] text-primary-800">
-                          Expires {formatDateTime(issuedCode.expiresAt)}
-                        </p>
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
-              );
-            })}
+            ))}
           </div>
         )}
       </Card>
-
-      <Modal
-        open={pickupModalOpen}
-        onClose={() => setPickupModalOpen(false)}
-        title="Reservation Pickup Code"
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              onClick={() => setPickupModalOpen(false)}
-            >
-              Close
-            </Button>
-            {selectedReservation && (
-              <Button
-                disabled={pickupCodeId === selectedReservation.id}
-                onClick={() => void generatePickupCode(selectedReservation.id)}
-              >
-                {pickupCodeId === selectedReservation.id
-                  ? "Generating..."
-                  : selectedPickupCode
-                    ? "Generate new pickup code"
-                    : "Generate pickup code"}
-              </Button>
-            )}
-          </>
-        }
-      >
-        <div className="space-y-4">
-          {approvedReservations.length === 0 ? (
-            <EmptyState
-              title="No approved reservations ready for pickup"
-              hint="Approved reservations will appear here so you can generate a pickup code."
-            />
-          ) : (
-            <>
-              <Field label="Select reservation to pick up">
-                <Select
-                  value={selectedReservationId}
-                  onChange={(e) =>
-                    setSelectedReservationId(Number(e.target.value))
-                  }
-                >
-                  {approvedReservations.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      #{r.id} · {r.item.name} ({r.item.code}) · Qty {r.quantity} —{" "}
-                      {formatDate(r.reservationDate)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-
-              {selectedReservation && (
-                <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-slate-900">
-                        {selectedReservation.item.name}{" "}
-                        <span className="font-mono text-xs font-normal text-slate-500">
-                          ({selectedReservation.item.code})
-                        </span>
-                      </p>
-                      <p className="text-xs text-slate-600">
-                        Reservation #{selectedReservation.id} · Qty{" "}
-                        {selectedReservation.quantity} · Pickup{" "}
-                        {formatDate(selectedReservation.reservationDate)}
-                        {selectedReservation.pickupTime &&
-                          ` at ${formatClock(selectedReservation.pickupTime)}`}
-                      </p>
-                    </div>
-                    <Badge tone="blue">PICKUP</Badge>
-                  </div>
-
-                  <div className="space-y-0.5 border-t border-slate-200 pt-2 text-xs text-slate-600">
-                    <p>
-                      <span className="font-semibold text-slate-800">
-                        Borrower:
-                      </span>{" "}
-                      {user?.name} (User ID #{user?.id})
-                    </p>
-                    <p>
-                      <span className="font-semibold text-slate-800">
-                        Email:
-                      </span>{" "}
-                      {user?.email}
-                    </p>
-                  </div>
-
-                  {selectedPickupCode ? (
-                    <div
-                      className="rounded-lg border border-primary-200 bg-primary-50 px-4 py-3 text-center"
-                      role="status"
-                    >
-                      <p className="text-xs font-semibold uppercase tracking-wider text-primary-900">
-                        Pickup code
-                      </p>
-                      <p className="mt-1 font-mono text-3xl font-bold tracking-[0.28em] text-primary-950">
-                        {selectedPickupCode.code}
-                      </p>
-                      <p className="mt-1 text-xs text-primary-900">
-                        Expires {formatDateTime(selectedPickupCode.expiresAt)}
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-500">
-                      Click{" "}
-                      <span className="font-semibold text-slate-700">
-                        Generate pickup code
-                      </span>{" "}
-                      below, then show this popup and your school ID at the
-                      equipment desk.
-                    </p>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </Modal>
     </>
   );
 }

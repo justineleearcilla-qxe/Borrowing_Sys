@@ -1,6 +1,6 @@
 # EquipHub
 
-EquipHub is a web-based equipment borrowing system for Camarines Sur Polytechnic Colleges (CSPC). Borrowers can browse equipment, submit borrowing requests or scheduled reservations, and track their requests. Eligible requests are approved automatically. Administrators manage users and inventory, verify in-person check-outs and returns, and view reports.
+EquipHub is a web-based equipment borrowing system for Camarines Sur Polytechnic Colleges (CSPC). Borrowers can browse equipment, submit borrowing or reservation requests, and track their requests. Administrators manage users and inventory, approve requests, process check-outs and returns, and view reports.
 
 ## Live deployment
 
@@ -31,15 +31,11 @@ For service creation, environment variables, migrations, initial admin setup, an
 - Join a waitlist when a requested reservation window is unavailable; waitlist offers hold an available slot for a limited time.
 - Track borrowing and reservation status, notifications, and account penalty points.
 - Administer user accounts, equipment, categories, reservations, and borrowing requests.
-- Generate short-lived pickup and return codes in the borrower portal; staff use the admin checkout desk to verify the code and school ID before handoff or return.
+- Use the admin checkout desk to confirm a borrower and process collection or returns, including item condition.
 - View dashboards and export administrative reports to Excel or PDF.
 - Automatically process overdue loans, reminders, expired requests, and waitlist offers through scheduled backend jobs.
 
-Public registration creates an active `STUDENT` account, so the borrower can sign in without administrator activation. Registration and normal login check the configured school email suffix; this does not verify mailbox ownership or a person's school identity. Administrator accounts are provisioned separately. Existing pending accounts and requests can still be handled by administrators.
-
-Eligible borrowing requests and scheduled reservations are automatically approved when the signed-in account is active, has at least 50 borrowing credits, is not blacklisted, and the item and requested date window pass the availability checks. An unavailable item, conflicting hold, or suspended account is rejected rather than left waiting for an approval. Waitlist entries remain a separate FIFO flow: claiming an unexpired offer creates an automatically approved reservation.
-
-Pickup and return still require an in-person desk interaction. The borrower generates a six-digit code for the exact approved request, reservation, or active loan. It expires after five minutes, can be used once, and is stored server-side as a keyed digest rather than plaintext. Generating another code revokes the previous unused code for that record. Staff must confirm the borrower's school ID; for returns, staff also record the item's condition and any notes.
+New registrations create pending borrower accounts and require administrator approval before sign-in. Registration currently checks the configured school email suffix, but does not verify ownership of the mailbox. The database schema includes a `FACULTY` role; the public registration flow creates `STUDENT` accounts, while administrator accounts are provisioned separately.
 
 ## Technology
 
@@ -91,7 +87,7 @@ docker compose up --build
 
 Open the app at [http://localhost:8080](http://localhost:8080). The API is available at [http://localhost:4000](http://localhost:4000), and PostgreSQL is exposed on port `5432`.
 
-The local backend container applies Prisma migrations and runs the full demo seed on startup, using its own Docker `pgdata` volume (credentials `postgres`/`postgres` in `docker-compose.yml`). That Docker database is separate from both a local PostgreSQL service configured in `backend/.env` and Render's database, and `docker-compose.yml` binds host ports `5432` and `4000`—so stop conflicting local services before running it, and pass `--build` after code changes so the containers do not serve stale builds. This seed is for local development only; it creates demo data and must not be used to initialize a production database. To stop the containers:
+The local backend container applies Prisma migrations and runs the full demo seed on startup. This seed is for local development only; it creates demo data and must not be used to initialize a production database. To stop the containers:
 
 ```powershell
 docker compose down
@@ -138,7 +134,7 @@ npm install
 npm run dev
 ```
 
-Vite starts at `http://localhost:5173`. In local development, the frontend proxies `/api` requests to the backend. To use a different local API port, set `EQUIPHUB_API_PROXY_TARGET` before starting Vite (for example, `http://localhost:4001`).
+Vite starts at `http://localhost:5173`. In local development, the frontend proxies `/api` requests to the backend.
 
 ## Configuration
 
@@ -165,7 +161,6 @@ All API routes are prefixed with `/api`.
 | `/loans` | Borrowing requests, decisions, check-outs, returns, and maintenance actions |
 | `/reservations` | Date-based equipment reservations |
 | `/waitlist` | Join/leave a waitlist and manage reservation offers |
-| `/desk-codes` | Issue short-lived borrower pickup/return codes |
 | `/notifications` | In-app notifications |
 | `/credits` | Account credit and penalty information |
 | `/dashboard`, `/reports` | Dashboard data and administrative reports/exports |
@@ -192,7 +187,6 @@ The admin bootstrap requires `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`, valid
 npm run dev
 npm run build
 npm run typecheck
-npm run test:workflows
 npx prisma studio
 
 # Frontend, from frontend/
@@ -202,5 +196,3 @@ npm run typecheck
 ```
 
 For architecture and documentation work, start with [CLAUDE.md](./CLAUDE.md) and verify behavior against the code before documenting it.
-
-The backend integration test `npm run test:workflows` exercises registration, automatic approval, reservation pickup, waitlist claims, and desk-code enforcement. It refuses to run unless `DATABASE_URL` points to a local PostgreSQL host; use a local test database, never the Render database.

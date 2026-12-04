@@ -17,7 +17,6 @@ import creditRoutes from './routes/credits'
 import dashboardRoutes from './routes/dashboard'
 import reportRoutes from './routes/reports'
 import userRoutes from './routes/users'
-import deskCodeRoutes from './routes/deskCodes'
 
 export function createApp() {
   const app = express()
@@ -41,7 +40,6 @@ export function createApp() {
   app.use('/api/dashboard', dashboardRoutes)
   app.use('/api/reports', reportRoutes)
   app.use('/api/users', userRoutes)
-  app.use('/api/desk-codes', deskCodeRoutes)
 
   app.use((_req, _res, next) => next(new ApiError(404, 'Not found')))
   app.use(errorHandler)

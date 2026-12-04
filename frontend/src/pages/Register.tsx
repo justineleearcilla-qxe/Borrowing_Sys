@@ -68,7 +68,8 @@ export default function Register() {
         {registered ? (
           <div className="card space-y-4 p-6">
             <Alert tone="success">
-              Your account is active. You can now sign in.
+              Registration submitted. Your account must be approved by an
+              administrator before you can sign in.
             </Alert>
             <Link
               to="/login"
@@ -163,17 +164,8 @@ export default function Register() {
               <option value="College of Arts and Science (CAS)">
                 College of Arts and Science (CAS)
               </option>
-              <option value="College of Technological and Developmental Education (CTDE)">
-                College of Technological and Developmental Education (CTDE)
-              </option>
             </Select>
           </Field>
-          <p className="text-xs leading-relaxed text-slate-500">
-            Your name, school email, college, and requests are used to manage
-            your account and equipment borrowing. Your password is stored as a
-            one-way hash, not as readable text. Authorized administrators can
-            view your account and request details to manage the service.
-          </p>
           <Button type="submit" className="w-full" disabled={busy}>
             {busy ? "Creating account..." : "Register"}
           </Button>

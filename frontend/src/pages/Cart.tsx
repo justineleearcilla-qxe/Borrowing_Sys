@@ -77,13 +77,21 @@ export default function Cart() {
       <PageHeader
         title="Borrow Cart"
         description="Request several items in one submission with a shared purpose and dates."
+        actions={
+          <Link to="/catalog">
+            <Button variant="secondary">
+              <Icon name="plus" className="h-4 w-4" />
+              Add more equipment
+            </Button>
+          </Link>
+        }
       />
 
       {done && (
         <div className="mb-4">
           <Alert tone="success">
-            Approved {done.count} request{done.count === 1 ? "" : "s"} as one
-            group. Generate a pickup code for each item in{" "}
+            Submitted {done.count} request{done.count === 1 ? "" : "s"} as one
+            group. Track them together under{" "}
             <Link to="/my-loans" className="font-semibold underline">
               My Loans
             </Link>
@@ -98,6 +106,13 @@ export default function Cart() {
             title="Your cart is empty"
             hint="Add equipment from the catalog or an item page, then check out in one go."
           />
+          {!done && (
+            <div className="mt-4 text-center">
+              <Link to="/catalog">
+                <Button>Browse equipment</Button>
+              </Link>
+            </div>
+          )}
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr,380px]">
@@ -238,9 +253,8 @@ export default function Cart() {
                     : `Submit ${count} request${count === 1 ? "" : "s"}`}
                 </Button>
                 <p className="text-xs text-slate-400">
-                  All items are checked together and approved automatically if
-                  the account and every item are eligible. If any item is
-                  unavailable for these dates, none are submitted. Availability
+                  All items are submitted together for approval. If any item is
+                  unavailable for these dates, nothing is submitted. Availability
                   is rechecked when you submit.{" "}
                   {form.dateNeeded && form.returnDate
                     ? `Window: ${formatDate(form.dateNeeded)} - ${formatDate(form.returnDate)}.`

@@ -357,7 +357,14 @@ function StudentView({ data }: { data: StudentDashboard }) {
           <LoanRows loans={data.dueSoon} />
         </Card>
         <Card>
-          <CardHeader title="Recent Requests" />
+          <CardHeader
+            title="Recent Requests"
+            actions={
+              <Link to="/catalog">
+                <Button size="sm">Browse equipment</Button>
+              </Link>
+            }
+          />
           <LoanRows loans={data.recent} />
         </Card>
       </div>
@@ -446,6 +453,19 @@ function AdminView({ data }: { data: AdminDashboard }) {
                 ))}
               </div>
             )}
+          </Card>
+          <Card>
+            <CardHeader
+              title="Pending Reservations"
+              actions={
+                <Link to="/admin/reservations">
+                  <Button variant="secondary" size="sm">
+                    View reservations
+                  </Button>
+                </Link>
+              }
+            />
+            <ReservationRows reservations={data.pendingReservations} />
           </Card>
         </div>
         <div className="space-y-6">

@@ -121,18 +121,6 @@
   color: #93c5fd;
 }
 
-[data-theme="dark"] .text-primary-900 {
-  color: #dbeafe;
-}
-
-[data-theme="dark"] .text-primary-950 {
-  color: #f8fafc;
-}
-
-[data-theme="dark"] .border-primary-200 {
-  border-color: rgba(147, 197, 253, 0.35);
-}
-
 /* ---------------------------------------------------------------- surfaces */
 
 [data-theme="dark"] .bg-white,
@@ -158,10 +146,6 @@
 
 [data-theme="dark"] .bg-primary-50 {
   background-color: #111827;
-}
-
-[data-theme="dark"] .bg-primary-100 {
-  background-color: #1e293b;
 }
 
 [data-theme="dark"] .bg-primary-50\/40 {

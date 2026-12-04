@@ -196,7 +196,7 @@ export default function ItemDetail() {
         dateNeeded: form.dateNeeded,
         returnDate: form.returnDate || form.dateNeeded,
       });
-      setSuccess("Request approved. Track it under My Loans and generate a pickup code when you are ready to collect it.");
+      setSuccess("Request submitted. You can track its status under My Loans.");
       setAvailabilityRefresh((version) => version + 1);
       setForm({
         quantity: "1",
@@ -240,7 +240,7 @@ export default function ItemDetail() {
         returnDate: resForm.returnDate,
         purpose: resForm.purpose,
       });
-      setResSuccess("Reservation approved. Track it under My Reservations and generate a pickup code before collection.");
+      setResSuccess("Reservation requested. Track it under My Reservations.");
       setAvailabilityRefresh((version) => version + 1);
       setResForm((f) => ({ ...f, quantity: "1", purpose: "", pickupTime: "" }));
     } catch (err) {
@@ -398,7 +398,7 @@ export default function ItemDetail() {
                             Math.min(
                               item.totalQuantity,
                               borrowWindow.availability?.availableQuantity ??
-                                item.availableQuantity,
+                                item.totalQuantity,
                             ),
                           ),
                         },
@@ -445,6 +445,19 @@ export default function ItemDetail() {
                       />
                     </Field>
                   </div>
+                  <p
+                    className="border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {borrowWindow.loading
+                      ? "Checking availability for these dates..."
+                      : borrowWindow.error
+                        ? `Date availability could not be checked: ${borrowWindow.error} The server will still verify capacity when you submit.`
+                        : borrowWindow.availability
+                          ? `${borrowWindow.availability.availableQuantity} of ${borrowWindow.availability.totalQuantity} unit(s) are available for these dates. Pending requests hold capacity for ${borrowWindow.availability.pendingHoldDays} days.`
+                          : "Choose a return date after the date needed to check availability."}
+                  </p>
                   <Button
                     type="submit"
                     className="w-full"
@@ -475,11 +488,193 @@ export default function ItemDetail() {
                     </p>
                   )}
                   <p className="text-xs text-slate-400">
-                    Eligible requests are approved automatically after account
-                    and availability checks. Bring your school ID and generate
-                    a pickup code in My Loans. Availability is rechecked on
-                    submission.
+                    Requests go to the equipment desk for approval. You will be
+                    notified of the decision. Availability is rechecked when
+                    the request is submitted.
                   </p>
+                </form>
+              </>
+            )}
+          </div>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader
+            title="Reserve for a future date"
+            actions={
+              <Link to="/my-reservations">
+                <Button variant="secondary" size="sm">
+                  My reservations
+                </Button>
+              </Link>
+            }
+          />
+          <div className="card-body space-y-4">
+            {!user && (
+              <Alert tone="info">Sign in to reserve equipment.</Alert>
+            )}
+            {user?.isBlacklisted && (
+              <Alert tone="error">
+                Your borrowing privileges are suspended. Contact the equipment
+                office.
+              </Alert>
+            )}
+            {user && !reservable && (
+              <Alert tone="warning">
+                Reservations are only available while this item is in service.
+              </Alert>
+            )}
+
+            {reservable && (
+              <>
+                {resError && <Alert tone="error">{resError}</Alert>}
+                {resSuccess && <Alert tone="success">{resSuccess}</Alert>}
+                {resConflict && joinNotice?.tone !== "success" && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-sm font-bold text-slate-700">
+                      Those dates are already taken.
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Join the waitlist with this exact window and the next
+                      free slot will be held for you for 24 hours before it
+                      passes to the next person in line.
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <Button
+                        variant="secondary"
+                        onClick={onJoinWaitlist}
+                        disabled={joining}
+                      >
+                        {joining ? "Joining..." : "Join the waitlist"}
+                      </Button>
+                      <Link
+                        to="/my-reservations"
+                        className="text-xs font-semibold text-primary-800 hover:underline"
+                      >
+                        Track it under My Reservations
+                      </Link>
+                    </div>
+                  </div>
+                )}
+                {joinNotice && (
+                  <Alert tone={joinNotice.tone}>{joinNotice.text}</Alert>
+                )}
+                {item.availableQuantity === 0 && (
+                  <Alert tone="info">
+                    No units are available right now
+                    {item.nextAvailableDate
+                      ? ` (a unit is next expected ${formatDate(item.nextAvailableDate)})`
+                      : ""}
+                    . The selected date window is checked separately.
+                  </Alert>
+                )}
+                <form
+                  onSubmit={onReserve}
+                  className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+                >
+                  <Field label="Pick up on">
+                    <Input
+                      type="date"
+                      min={today}
+                      max={maxPickupDate}
+                      value={resForm.reservationDate}
+                      onChange={(e) => onPickupChange(e.target.value)}
+                      required
+                    />
+                  </Field>
+                  <Field label="Preferred time (optional)">
+                    <Input
+                      type="time"
+                      value={resForm.pickupTime}
+                      onChange={(e) =>
+                        setResForm((f) => ({
+                          ...f,
+                          pickupTime: e.target.value,
+                        }))
+                      }
+                    />
+                  </Field>
+                  <Field label="Return by">
+                    <Input
+                      type="date"
+                      min={toDateInput(
+                        new Date(
+                          new Date(
+                            `${resForm.reservationDate}T00:00:00`,
+                          ).getTime() +
+                            24 * 60 * 60 * 1000,
+                        ),
+                      )}
+                      value={resForm.returnDate}
+                      onChange={(e) =>
+                        setResForm((f) => ({
+                          ...f,
+                          returnDate: e.target.value,
+                        }))
+                      }
+                      required
+                    />
+                  </Field>
+                  <Field label="Quantity">
+                    <Select
+                      value={resForm.quantity}
+                      onChange={(e) =>
+                        setResForm((f) => ({
+                          ...f,
+                          quantity: e.target.value,
+                        }))
+                      }
+                    >
+                      {Array.from(
+                        { length: Math.max(item.totalQuantity, 1) },
+                        (_, i) => i + 1,
+                      ).map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <div className="sm:col-span-2">
+                    <Field label="Purpose">
+                      <Textarea
+                        value={resForm.purpose}
+                        onChange={(e) =>
+                          setResForm((f) => ({
+                            ...f,
+                            purpose: e.target.value,
+                          }))
+                        }
+                        placeholder="What is this reservation for?"
+                        required
+                        minLength={5}
+                        maxLength={300}
+                      />
+                    </Field>
+                  </div>
+                  <p
+                    className="border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 sm:col-span-3"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {reservationWindow.loading
+                      ? "Checking availability for these dates..."
+                      : reservationWindow.error
+                        ? `Date availability could not be checked: ${reservationWindow.error} The server will still verify capacity when you submit.`
+                        : reservationWindow.availability
+                          ? `${reservationWindow.availability.availableQuantity} of ${reservationWindow.availability.totalQuantity} unit(s) are available for these dates. Pending requests hold capacity for ${reservationWindow.availability.pendingHoldDays} days.`
+                          : "Choose valid pickup and return dates to check availability."}
+                  </p>
+                  <div className="flex flex-col gap-3 sm:col-span-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-slate-400">
+                      The equipment desk approves or rejects each hold. Pending
+                      reservations expire after three days if not decided.
+                      Availability is rechecked when you submit.
+                    </p>
+                    <Button type="submit" disabled={resBusy}>
+                      {resBusy ? "Reserving..." : "Reserve item"}
+                    </Button>
+                  </div>
                 </form>
               </>
             )}

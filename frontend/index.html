@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,6 +9,26 @@
     />
     <link rel="icon" type="image/png" href="/cspc-logo.png" />
     <title>EquipHub - College Equipment Borrowing System</title>
+    <script>
+      /*
+       * Applied before the first paint so a dark-mode user never sees a
+       * flash of the light theme while React boots. Keeps in sync with
+       * src/lib/theme.ts (localStorage key: "theme").
+       */
+      (function () {
+        try {
+          var stored = localStorage.getItem("theme");
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          if (stored === "dark" || (stored !== "light" && prefersDark)) {
+            document.documentElement.setAttribute("data-theme", "dark");
+          }
+        } catch (e) {
+          /* storage unavailable - stay on the light default */
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
