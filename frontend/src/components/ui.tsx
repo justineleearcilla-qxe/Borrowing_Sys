@@ -185,7 +185,7 @@ export function Modal({
     >
       <div
         className={clsx(
-          "card w-full shadow-xl",
+          "card w-full shadow-xl rounded-xl",
           wide ? "max-w-3xl" : "max-w-lg",
         )}
       >

@@ -148,14 +148,22 @@ redeploy. Do not change the original service's CORS setting.
 1. Open the second frontend and confirm its network requests use the second
    backend URL.
 2. Refresh `/login`, `/dashboard`, and `/catalog` directly.
-3. Log in using the newly provisioned admin, add an item using a default
-   category, then test registration, login, item listing, and a
-   borrow/reservation request.
-4. Test image upload only after confirming persistent storage is configured or
+3. Log in using the newly provisioned admin and add an item using a default
+   category.
+4. Register a borrower and confirm the new `STUDENT` account can sign in
+   immediately. The school email suffix is checked, but mailbox ownership is
+   not verified.
+5. Submit an eligible loan request and a reservation; each should be approved
+   automatically when account-credit, blacklist, item-status, and date-window
+   checks pass. Verify that a conflicting or ineligible request is rejected.
+6. Generate a pickup code from the borrower account, then use the admin
+   check-out screen to verify it and confirm the in-person school-ID check.
+   Repeat for a return code and record the item's condition.
+7. Test image upload only after confirming persistent storage is configured or
    accepting that uploads may be lost.
-5. Check backend logs and a database-backed API action; `/api/health` alone is
+8. Check backend logs and a database-backed API action; `/api/health` alone is
    insufficient.
-6. Confirm the original site and its data remain unchanged.
+9. Confirm the original site and its data remain unchanged.
 
 ## Common problems
 

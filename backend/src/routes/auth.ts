@@ -58,13 +58,13 @@ router.post(
         email: normalizedEmail,
         passwordHash,
         role: "STUDENT",
-        status: "PENDING",
+        status: "ACTIVE",
         department: departmentName,
       },
     });
 
     res.status(201).json({
-      message: "Registration submitted. An administrator must approve your account before you can sign in.",
+      message: "Registration complete. You can now sign in.",
       user: sanitizeUser(user),
     });
   }),

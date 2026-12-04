@@ -77,7 +77,7 @@ export default function AdminRequests() {
 
   return (
     <>
-      <PageHeader title="Borrow Requests" description="Review and approve or reject loan requests. Use Check-out / Return for pickups and returns." />
+      <PageHeader title="Borrow Requests" description="Eligible new requests are approved automatically. Review older pending requests here; use Check-out / Return to verify pickup and returns." />
       {error && (
         <div className="mb-4">
           <Alert tone="error">{error}</Alert>
@@ -126,7 +126,13 @@ export default function AdminRequests() {
           <div className="p-5">
             <EmptyState
               title="No requests in this view"
-              hint={search ? `Nothing matches "${search}".` : undefined}
+              hint={
+                search
+                  ? `Nothing matches "${search}".`
+                  : status === 'PENDING'
+                    ? 'Eligible new requests are approved automatically. This view may contain older requests that were submitted before automation.'
+                    : undefined
+              }
             />
           </div>
         ) : (

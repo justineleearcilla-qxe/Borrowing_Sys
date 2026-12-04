@@ -3,12 +3,6 @@
 @tailwind utilities;
 
 @layer base {
-  *,
-  *::before,
-  *::after {
-    border-radius: 0.75rem;
-  }
-
   body {
     @apply text-slate-900 antialiased;
     min-height: 100vh;
@@ -54,36 +48,49 @@
   }
 
   .cspc-background__light {
-    opacity: 0.16;
-    width: min(56vw, 680px);
+    opacity: 0.25;
+    width: min(72vw, 860px);
     aspect-ratio: 1;
     border-radius: 50%;
     mix-blend-mode: screen;
     will-change: transform, opacity;
+    filter: blur(48px);
   }
 
   .cspc-background__light--blue {
-    top: -38%;
-    left: -30%;
+    top: -35%;
+    left: -25%;
     background: radial-gradient(
       circle,
-      rgb(59 130 246 / 22%) 0%,
-      rgb(59 130 246 / 10%) 34%,
+      rgb(59 130 246 / 25%) 0%,
+      rgb(59 130 246 / 12%) 34%,
       transparent 70%
     );
-    animation: cspc-light-drift-blue 4.5s ease-in-out infinite alternate;
+    animation: cspc-light-drift-blue 6s ease-in-out infinite alternate;
   }
 
   .cspc-background__light--sky {
-    right: -32%;
-    bottom: -58%;
+    right: -28%;
+    bottom: -50%;
     background: radial-gradient(
       circle,
-      rgb(96 165 250 / 18%) 0%,
-      rgb(59 130 246 / 8%) 38%,
+      rgb(96 165 250 / 20%) 0%,
+      rgb(59 130 246 / 10%) 38%,
       transparent 72%
     );
-    animation: cspc-light-drift-sky 5.5s ease-in-out infinite alternate;
+    animation: cspc-light-drift-sky 7s ease-in-out infinite alternate;
+  }
+
+  .cspc-background__light--violet {
+    bottom: -30%;
+    left: 10%;
+    background: radial-gradient(
+      circle,
+      rgb(168 85 247 / 15%) 0%,
+      rgb(139 92 246 / 6%) 38%,
+      transparent 70%
+    );
+    animation: cspc-light-drift-violet 8s ease-in-out infinite alternate;
   }
 
   ::selection {
@@ -103,29 +110,41 @@
 
   @keyframes cspc-light-drift-blue {
     from {
-      opacity: 0.1;
-      transform: translate3d(-2vw, -1vh, 0) scale(0.96);
+      opacity: 0.15;
+      transform: translate3d(-4vw, -2vh, 0) scale(0.9);
     }
     to {
-      opacity: 0.24;
-      transform: translate3d(14vw, 9vh, 0) scale(1.04);
+      opacity: 0.3;
+      transform: translate3d(16vw, 10vh, 0) scale(1.1);
     }
   }
 
   @keyframes cspc-light-drift-sky {
     from {
+      opacity: 0.1;
+      transform: translate3d(2vw, 2vh, 0) scale(0.9);
+    }
+    to {
+      opacity: 0.25;
+      transform: translate3d(-14vw, -10vh, 0) scale(1.1);
+    }
+  }
+
+  @keyframes cspc-light-drift-violet {
+    from {
       opacity: 0.08;
-      transform: translate3d(1vw, 1vh, 0) scale(0.96);
+      transform: translate3d(0, 0, 0) scale(0.85);
     }
     to {
       opacity: 0.2;
-      transform: translate3d(-12vw, -8vh, 0) scale(1.03);
+      transform: translate3d(10vw, -6vh, 0) scale(1.05);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .cspc-background__light--blue,
-    .cspc-background__light--sky {
+    .cspc-background__light--sky,
+    .cspc-background__light--violet {
       animation: none;
     }
 
@@ -150,7 +169,7 @@
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 border px-4 py-2 text-sm font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 border px-4 py-2 text-sm font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 rounded-md;
   }
   .btn-sm {
     @apply px-2.5 py-1 text-xs;
@@ -172,7 +191,7 @@
   }
 
   .card {
-    @apply border border-slate-200 bg-white shadow-sm;
+    @apply border border-slate-200 bg-white shadow-sm rounded-lg;
     box-shadow:
       0 12px 30px rgba(30, 41, 59, 0.08),
       inset 0 1px 0 rgba(255, 255, 255, 0.65);
@@ -245,7 +264,7 @@
     @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500;
   }
   .input {
-    @apply w-full border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary-800 disabled:bg-slate-100;
+    @apply w-full border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary-800 disabled:bg-slate-100 rounded-md;
   }
   .select {
     @apply input pr-12;
@@ -311,7 +330,7 @@
   }
 
   .badge {
-    @apply inline-flex items-center whitespace-nowrap border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide;
+    @apply inline-flex items-center whitespace-nowrap border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide rounded-md;
   }
   .badge-gray {
     @apply border-slate-300 bg-slate-100 text-slate-600;

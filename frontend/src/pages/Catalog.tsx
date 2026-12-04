@@ -97,13 +97,13 @@ export default function Catalog() {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {user ? (
               <Link to="/dashboard">
-                <Button className="border-amber-300 bg-amber-300 text-primary-950 hover:bg-amber-200">
+                <Button className="border-amber-300 bg-amber-300 !text-black hover:bg-amber-200">
                   Open my dashboard
                 </Button>
               </Link>
             ) : (
               <Link to="/login">
-                <Button className="border-amber-300 bg-amber-300 text-primary-950 hover:bg-amber-200">
+                <Button className="border-amber-300 bg-amber-300 !text-black hover:bg-amber-200">
                   Sign in to borrow
                 </Button>
               </Link>

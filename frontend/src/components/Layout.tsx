@@ -6,13 +6,11 @@ import { useCart } from "../context/CartContext";
 import type { AppNotification } from "../types";
 import { formatDateTime } from "../lib/format";
 import { Icon } from "./Icon";
-import { ThemeToggle } from "./ThemeToggle";
 import { Badge } from "./ui";
 
 const mainNav = [
   { to: "/dashboard", label: "Dashboard", icon: "home", end: true },
   { to: "/catalog", label: "Browse Equipment", icon: "box" },
-  { to: "/my-reservations", label: "My Reservations", icon: "calendar" },
   { to: "/my-loans", label: "My Loans", icon: "clipboard" },
   { to: "/credits", label: "Borrowing Credits", icon: "chart" },
 ];
@@ -20,7 +18,6 @@ const mainNav = [
 const adminNav = [
   { to: "/admin/scan", label: "Check-out / Return", icon: "clipboard" },
   { to: "/admin/requests", label: "Requests", icon: "inbox" },
-  { to: "/admin/reservations", label: "Reservations", icon: "calendar" },
   { to: "/admin/inventory", label: "Inventory", icon: "layers" },
   { to: "/admin/reports", label: "Reports", icon: "chart" },
   { to: "/admin/users", label: "Users", icon: "home" },
@@ -318,13 +315,12 @@ export default function Layout() {
             </div>
           </div>
           <div className="flex items-center gap-1">
-            {user?.role !== "ADMIN" && <CartButton variant="sidebar" />}
+            {user && user.role !== "ADMIN" && <CartButton variant="sidebar" />}
             <NotificationBell
               items={notifications}
               onRefresh={refreshNotifications}
               variant="sidebar"
             />
-            <ThemeToggle variant="sidebar" />
           </div>
         </div>
         <NavItems />
@@ -349,16 +345,13 @@ export default function Layout() {
                 />
                 CSPC Equipment Borrowing
               </span>
-              <div className="flex items-center gap-2">
-                <ThemeToggle variant="sidebar" />
-                <button
-                  className="text-slate-300 hover:text-white"
-                  onClick={() => setOpen(false)}
-                  aria-label="Close menu"
-                >
-                  <Icon name="close" />
-                </button>
-              </div>
+              <button
+                className="text-slate-300 hover:text-white"
+                onClick={() => setOpen(false)}
+                aria-label="Close menu"
+              >
+                <Icon name="close" />
+              </button>
             </div>
             <NavItems onNavigate={() => setOpen(false)} />
             <UserPanel />
@@ -368,12 +361,11 @@ export default function Layout() {
 
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/70 bg-white/60 px-4 py-3 shadow-sm backdrop-blur-xl lg:hidden">
         <button
-          className="btn btn-secondary btn-sm"
+          className="flex h-10 w-10 items-center justify-center text-primary-800 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-800"
           onClick={() => setOpen(true)}
           aria-label="Open menu"
         >
-          <Icon name="menu" className="h-4 w-4" />
-          Menu
+          <Icon name="menu" className="h-6 w-6" />
         </button>
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1.5 text-xs font-bold text-primary-800">
@@ -386,13 +378,12 @@ export default function Layout() {
             />
             CSPC
           </span>
-          {user?.role !== "ADMIN" && <CartButton variant="header" />}
+          {user && user.role !== "ADMIN" && <CartButton variant="header" />}
           <NotificationBell
             items={notifications}
             onRefresh={refreshNotifications}
             variant="header"
           />
-          <ThemeToggle />
         </div>
       </header>
 

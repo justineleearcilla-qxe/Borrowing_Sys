@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
-import type { Loan } from "../types";
+import { useAuth } from "../context/AuthContext";
+import type { IssuedDeskCode, Loan } from "../types";
 import {
   daysUntil,
   formatDate,
+  formatDateTime,
   isDueSoon,
   loanStatusTone,
 } from "../lib/format";
@@ -15,7 +17,10 @@ import {
   Card,
   CardHeader,
   EmptyState,
+  Field,
+  Modal,
   PageHeader,
+  Select,
   Spinner,
 } from "../components/ui";
 import { Icon } from "../components/Icon";
@@ -23,6 +28,12 @@ import { Icon } from "../components/Icon";
 type LoanGroup =
   | { kind: "single"; loan: Loan }
   | { kind: "batch"; batchId: string; loans: Loan[] };
+
+type DeskCodeAction = "checkout" | "return";
+
+function deskCodeKey(loanId: number, action: DeskCodeAction): string {
+  return `loan-${loanId}-${action}`;
+}
 
 /** Collapse loans sharing a batchId (one cart checkout) into a single group. */
 function groupLoans(loans: Loan[]): LoanGroup[] {
@@ -52,18 +63,16 @@ function groupLoans(loans: Loan[]): LoanGroup[] {
 function LoanRow({
   loan,
   cancellingId,
-  returningId,
   onCancel,
-  onReturn,
 }: {
   loan: Loan;
   cancellingId: number | null;
-  returningId: number | null;
   onCancel: (id: number) => void;
-  onReturn: (id: number) => void;
 }) {
   const due = isDueSoon(loan.status, loan.returnDate);
   const overdue = loan.status === "OVERDUE";
+  const cancelled =
+    loan.status === "REJECTED" && loan.remarks?.includes("Cancelled by borrower");
   return (
     <div className="px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -104,10 +113,10 @@ function LoanRow({
           )}
         </div>
         <div className="flex flex-col items-end gap-2">
-          <Badge tone={loanStatusTone[loan.status] as never}>
-            {loan.status}
+          <Badge tone={(cancelled ? "gray" : loanStatusTone[loan.status]) as never}>
+            {cancelled ? "CANCELLED" : loan.status}
           </Badge>
-          {loan.status === "PENDING" && (
+          {(loan.status === "PENDING" || loan.status === "APPROVED") && (
             <Button
               variant="danger"
               size="sm"
@@ -117,29 +126,51 @@ function LoanRow({
               {cancellingId === loan.id ? "Cancelling..." : "Cancel"}
             </Button>
           )}
-          {(loan.status === "BORROWED" || loan.status === "OVERDUE") && (
-            <Button
-              variant="success"
-              size="sm"
-              onClick={() => onReturn(loan.id)}
-              disabled={returningId === loan.id}
-            >
-              {returningId === loan.id ? "Returning..." : "Mark returned"}
-            </Button>
-          )}
         </div>
       </div>
     </div>
   );
 }
 
+function localDateKey(value: string | Date): string {
+  const d = new Date(value);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export default function MyLoans() {
+  const { user } = useAuth();
   const [loans, setLoans] = useState<Loan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"active" | "history">("active");
   const [cancellingId, setCancellingId] = useState<number | null>(null);
-  const [returningId, setReturningId] = useState<number | null>(null);
+  const [codeBusyKey, setCodeBusyKey] = useState<string | null>(null);
+  const [issuedCodes, setIssuedCodes] = useState<Record<string, IssuedDeskCode>>({});
+  const [deskMode, setDeskMode] = useState<DeskCodeAction | null>(null);
+  const [selectedLoanId, setSelectedLoanId] = useState<number | null>(null);
+  const [modalError, setModalError] = useState("");
+
+  const todayKey = localDateKey(new Date());
+  const checkoutLoans = useMemo(
+    () => loans.filter((loan) => loan.status === "APPROVED"),
+    [loans],
+  );
+  const returnLoans = useMemo(
+    () => loans.filter((loan) => loan.status === "BORROWED" || loan.status === "OVERDUE"),
+    [loans],
+  );
+  const modalLoans = deskMode === "checkout" ? checkoutLoans : deskMode === "return" ? returnLoans : [];
+  const selectedLoan = useMemo(
+    () => modalLoans.find((loan) => loan.id === selectedLoanId) ?? null,
+    [modalLoans, selectedLoanId],
+  );
+  const selectedDateMismatch =
+    deskMode === "checkout" &&
+    selectedLoan !== null &&
+    localDateKey(selectedLoan.dateNeeded) > todayKey;
+  const selectedCodeKey =
+    selectedLoan && deskMode ? deskCodeKey(selectedLoan.id, deskMode) : "";
+  const selectedIssuedCode = selectedCodeKey ? issuedCodes[selectedCodeKey] : undefined;
 
   function load() {
     setLoading(true);
@@ -153,7 +184,7 @@ export default function MyLoans() {
   useEffect(load, []);
 
   async function cancel(id: number) {
-    if (!window.confirm("Cancel this pending request?")) return;
+    if (!window.confirm("Cancel this uncollected request? This releases its hold.")) return;
     setCancellingId(id);
     try {
       await api.delete(`/loans/${id}`);
@@ -165,18 +196,32 @@ export default function MyLoans() {
     }
   }
 
-  async function returnLoan(id: number) {
-    if (!window.confirm("Mark this equipment as returned?")) return;
-    setReturningId(id);
-    setError("");
-    try {
-      await api.patch(`/loans/${id}/return`, { outcome: "OK" });
-      load();
-    } catch (e) {
-      setError(apiErrorMessage(e));
-    } finally {
-      setReturningId(null);
+  async function issueCode(loan: Loan, action: DeskCodeAction) {
+    setModalError("");
+    if (action === "checkout" && localDateKey(loan.dateNeeded) > todayKey) {
+      setModalError(
+        `This item cannot be checked out yet. Its date needed is ${formatDate(loan.dateNeeded)}.`,
+      );
+      return;
     }
+    const key = deskCodeKey(loan.id, action);
+    setCodeBusyKey(key);
+    try {
+      const response = await api.post<IssuedDeskCode>(
+        `/desk-codes/loans/${loan.id}/${action}`,
+      );
+      setIssuedCodes((current) => ({ ...current, [key]: response.data }));
+    } catch (e) {
+      setModalError(apiErrorMessage(e));
+    } finally {
+      setCodeBusyKey(null);
+    }
+  }
+
+  function openDeskModal(mode: DeskCodeAction) {
+    setModalError("");
+    setSelectedLoanId(null);
+    setDeskMode(mode);
   }
 
   const active = useMemo(
@@ -194,14 +239,23 @@ export default function MyLoans() {
     <>
       <PageHeader
         title="My Loans"
-        description="Track your requests. Bring your school ID when collecting equipment, and return items to the desk for a condition check."
+        description="Eligible requests are approved automatically. Generate a pickup or return code here, then present it with your school ID at the equipment desk."
         actions={
-          <Link to="/catalog">
-            <Button variant="secondary">
-              <Icon name="arrow-left" className="h-4 w-4" />
-              Browse equipment
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => openDeskModal("checkout")}
+              disabled={checkoutLoans.length === 0}
+            >
+              Check out
             </Button>
-          </Link>
+            <Button
+              variant="secondary"
+              onClick={() => openDeskModal("return")}
+              disabled={returnLoans.length === 0}
+            >
+              Return
+            </Button>
+          </div>
         }
       />
       {error && (
@@ -236,7 +290,7 @@ export default function MyLoans() {
           title={
             tab === "active"
               ? "Active requests and loans"
-              : "Returned and rejected"
+              : "Returned, cancelled, and rejected"
           }
         />
         {loading ? (
@@ -258,9 +312,7 @@ export default function MyLoans() {
                   key={g.loan.id}
                   loan={g.loan}
                   cancellingId={cancellingId}
-                  returningId={returningId}
                   onCancel={cancel}
-                  onReturn={returnLoan}
                 />
               ) : (
                 <div key={g.batchId} className="bg-primary-50/40">
@@ -279,9 +331,7 @@ export default function MyLoans() {
                         key={l.id}
                         loan={l}
                         cancellingId={cancellingId}
-                        returningId={returningId}
                         onCancel={cancel}
-                        onReturn={returnLoan}
                       />
                     ))}
                   </div>
@@ -291,6 +341,145 @@ export default function MyLoans() {
           </div>
         )}
       </Card>
+
+      <Modal
+        open={deskMode !== null}
+        onClose={() => setDeskMode(null)}
+        title={deskMode === "checkout" ? "Check out equipment" : "Return equipment"}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeskMode(null)}>
+              Close
+            </Button>
+            {selectedLoan && deskMode && (
+              <Button
+                disabled={codeBusyKey === selectedCodeKey || selectedDateMismatch}
+                onClick={() => void issueCode(selectedLoan, deskMode)}
+              >
+                {codeBusyKey === selectedCodeKey
+                  ? "Generating..."
+                  : selectedIssuedCode
+                    ? `Generate new ${deskMode === "checkout" ? "pickup" : "return"} code`
+                    : `Generate ${deskMode === "checkout" ? "pickup" : "return"} code`}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {modalError && <Alert tone="error">{modalError}</Alert>}
+          {modalLoans.length === 0 ? (
+            <EmptyState
+              title={
+                deskMode === "checkout"
+                  ? "No approved items to check out"
+                  : "No borrowed items to return"
+              }
+            />
+          ) : (
+            <>
+              <div className="space-y-2">
+                <p className="label">
+                  Select an item (click again to deselect)
+                </p>
+                <div className="max-h-56 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200">
+                  {modalLoans.map((loan) => {
+                    const isSelected = selectedLoanId === loan.id;
+                    const notYetDue =
+                      deskMode === "checkout" &&
+                      localDateKey(loan.dateNeeded) > todayKey;
+                    return (
+                      <button
+                        key={loan.id}
+                        type="button"
+                        onClick={() => {
+                          setModalError("");
+                          setSelectedLoanId(isSelected ? null : loan.id);
+                        }}
+                        className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors ${
+                          isSelected
+                            ? "bg-primary-100 text-primary-900"
+                            : "hover:bg-slate-50 text-slate-800"
+                        }`}
+                        aria-pressed={isSelected}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold">
+                            #{loan.id} · {loan.item.name}{" "}
+                            <span className="font-mono text-xs font-normal text-slate-500">
+                              ({loan.item.code})
+                            </span>
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Qty {loan.quantity} · Needed {formatDate(loan.dateNeeded)} · Return{" "}
+                            {formatDate(loan.returnDate)}
+                          </p>
+                        </div>
+                        <Badge tone={notYetDue ? "yellow" : isSelected ? "blue" : "gray"}>
+                          {notYetDue
+                            ? `Starts ${formatDate(loan.dateNeeded)}`
+                            : isSelected
+                              ? "Selected"
+                              : "Select"}
+                        </Badge>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {selectedLoan && deskMode && (
+                <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+                  {selectedDateMismatch && (
+                    <Alert tone="warning">
+                      You can check out this item starting{" "}
+                      {formatDate(selectedLoan.dateNeeded)}.
+                    </Alert>
+                  )}
+
+                  <div className="space-y-0.5 text-xs text-slate-600">
+                    <p>
+                      <span className="font-semibold text-slate-800">Borrower:</span>{" "}
+                      {user?.name} (User ID #{user?.id})
+                    </p>
+                    <p>
+                      <span className="font-semibold text-slate-800">Email:</span>{" "}
+                      {user?.email}
+                    </p>
+                  </div>
+
+                  {selectedIssuedCode ? (
+                    <div
+                      className="rounded-lg border border-primary-200 bg-primary-50 px-4 py-3 text-center"
+                      role="status"
+                    >
+                      <p className="text-xs font-semibold uppercase tracking-wider text-primary-900">
+                        {deskMode === "checkout" ? "Pickup code" : "Return code"}
+                      </p>
+                      <p className="mt-1 font-mono text-3xl font-bold tracking-[0.28em] text-primary-950">
+                        {selectedIssuedCode.code}
+                      </p>
+                      <p className="mt-1 text-xs text-primary-900">
+                        Expires {formatDateTime(selectedIssuedCode.expiresAt)}
+                      </p>
+                    </div>
+                  ) : (
+                    !selectedDateMismatch && (
+                      <p className="text-xs text-slate-500">
+                        Click{" "}
+                        <span className="font-semibold text-slate-700">
+                          Generate {deskMode === "checkout" ? "pickup" : "return"} code
+                        </span>{" "}
+                        below, then show this popup and your school ID at the equipment desk.
+                      </p>
+                    )
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </Modal>
     </>
   );
 }

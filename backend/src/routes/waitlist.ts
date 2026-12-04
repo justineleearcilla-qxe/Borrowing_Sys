@@ -170,7 +170,7 @@ router.patch(
 );
 
 // ---------------------------------------------------------------------------
-// CLAIM - convert an unexpired offer into a PENDING reservation
+// CLAIM - convert an unexpired offer into an automatically approved reservation
 // ---------------------------------------------------------------------------
 router.post(
   "/:id/claim",
@@ -239,6 +239,7 @@ router.post(
           pickupTime: current.pickupTime,
           returnDate,
           purpose: current.purpose,
+          status: "APPROVED",
         },
       });
       await tx.waitlistEntry.update({
@@ -251,8 +252,8 @@ router.post(
     await notify(
       result.entry.user,
       "WAITLIST_CLAIMED",
-      "Waitlist spot claimed",
-      `Dear ${result.entry.user.name},\n\nYour waitlist spot for "${result.entry.item.name}" has been claimed - a reservation for ${prettyDate(result.entry.wantedDate)} to ${prettyDate(result.entry.wantedReturn)} is now waiting for a decision by the equipment desk. Track it under My Reservations.\n\nEquipment Desk`,
+      "Waitlist reservation confirmed",
+      `Dear ${result.entry.user.name},\n\nYour waitlist spot for "${result.entry.item.name}" has been claimed and your reservation for ${prettyDate(result.entry.wantedDate)} to ${prettyDate(result.entry.wantedReturn)} is approved. At pickup, generate a one-time code from My Reservations and present your school ID to the equipment desk.\n\nEquipment Desk`,
       "/my-reservations",
     );
 

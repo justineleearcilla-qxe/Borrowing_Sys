@@ -1,10 +1,12 @@
 import { Router } from "express";
-import { Prisma, ReservationStatus } from "@prisma/client";
+import { DeskCodeAction, Prisma, ReservationStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAdmin, requireAuth } from "../middleware/auth";
+import { deskCodeVerificationLimiter } from "../middleware/deskCodeRateLimit";
 import { ApiError, asyncHandler } from "../utils/http";
 import { sanitizeUser } from "../utils/serialize";
 import { sendMail } from "../services/mailer";
+import { consumeDeskCode } from "../services/deskCode";
 import { assertBorrowable } from "../services/credits";
 import {
   assertSlotFree,
@@ -44,7 +46,7 @@ function parseId(raw: string): number {
 const itemWithCategory = { item: { include: { category: true } } } as const;
 
 // ---------------------------------------------------------------------------
-// CREATE - any signed-in, non-blacklisted borrower
+// CREATE - eligible signed-in borrowers receive an automatic approval
 // ---------------------------------------------------------------------------
 router.post(
   "/",
@@ -88,10 +90,16 @@ router.post(
           pickupTime,
           returnDate,
           purpose,
+          status: "APPROVED",
         },
         include: itemWithCategory,
       });
     });
+    await sendMail(
+      user.email,
+      "Your equipment reservation was automatically approved",
+      `Dear ${user.name},\n\nYour reservation for "${created.item.name}" x${created.quantity} on ${prettyDate(created.reservationDate)} was approved based on account eligibility and availability. At pickup, generate a one-time code from My Reservations and present your school ID to the equipment desk.\n\nEquipment Desk`,
+    );
     res.status(201).json(created);
   }),
 );
@@ -158,7 +166,7 @@ router.get(
 );
 
 // ---------------------------------------------------------------------------
-// CANCEL - borrower withdraws their OWN pending reservation
+// CANCEL - borrower withdraws their own uncollected reservation
 // ---------------------------------------------------------------------------
 router.patch(
   "/:id/cancel",
@@ -178,18 +186,28 @@ router.patch(
       if (!current || current.userId !== req.user!.id) {
         throw new ApiError(404, "Reservation not found");
       }
-      if (current.status !== "PENDING") {
-        throw new ApiError(409, "Only pending reservations can be cancelled");
+      if (current.status !== "PENDING" && current.status !== "APPROVED") {
+        throw new ApiError(409, "Only uncollected reservations can be cancelled");
       }
 
       const remarks = current.remarks
         ? `${current.remarks} | Cancelled by borrower`
         : "Cancelled by borrower";
-      return tx.reservation.update({
+      const updated = await tx.reservation.update({
         where: { id },
         data: { status: "CANCELLED", remarks },
         include: itemWithCategory,
       });
+      await tx.deskCode.updateMany({
+        where: {
+          reservationId: id,
+          action: DeskCodeAction.CHECKOUT,
+          usedAt: null,
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      });
+      return updated;
     });
 
     // The slot is free again - offer it to the next person waiting for it.
@@ -320,10 +338,15 @@ router.patch(
   "/:id/pickup",
   requireAuth,
   requireAdmin,
+  deskCodeVerificationLimiter,
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
+    const { code, identityConfirmed } = (req.body ?? {}) as Record<string, unknown>;
     const existing = await prisma.reservation.findUnique({ where: { id } });
     if (!existing) throw new ApiError(404, "Reservation not found");
+    if (identityConfirmed !== true) {
+      throw new ApiError(400, "Confirm that the borrower's school ID matches the reservation");
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       await lockItemForHold(tx, existing.itemId);
@@ -338,6 +361,14 @@ router.patch(
       if (reservation.item.status !== "AVAILABLE") {
         throw new ApiError(409, "This item cannot be checked out (maintenance or retired)");
       }
+      await consumeDeskCode(tx, {
+        userId: reservation.userId,
+        processedById: req.user!.id,
+        action: DeskCodeAction.CHECKOUT,
+        target: { reservationId: id },
+        code,
+        identityConfirmed,
+      });
       await assertSlotFree(
         reservation.item,
         reservation.reservationDate,

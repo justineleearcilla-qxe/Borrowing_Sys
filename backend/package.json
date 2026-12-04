@@ -13,7 +13,8 @@
     "prisma:deploy": "prisma migrate deploy",
     "seed": "tsx prisma/seed.ts",
     "seed:catalog": "tsx prisma/seed-catalog.ts",
-    "seed:admin": "tsx prisma/seed-admin.ts"
+    "seed:admin": "tsx prisma/seed-admin.ts",
+    "test:workflows": "tsc --noEmit -p test/tsconfig.json && tsx --test test/workflows.integration.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
