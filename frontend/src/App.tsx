@@ -12,6 +12,7 @@ import CspcBackground from "./components/CspcBackground";
 import { FullPageSpinner } from "./components/ui";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import CspcVerify from "./pages/CspcVerify";
 import Dashboard from "./pages/Dashboard";
 import Catalog from "./pages/Catalog";
 import ItemDetail from "./pages/ItemDetail";
@@ -19,7 +20,9 @@ import MyLoans from "./pages/MyLoans";
 import MyReservations from "./pages/MyReservations";
 import Credits from "./pages/Credits";
 import Cart from "./pages/Cart";
+import MyConcerns from "./pages/MyConcerns";
 import AdminRequests from "./pages/admin/Requests";
+import AdminConcerns from "./pages/admin/Concerns";
 import AdminInventory from "./pages/admin/Inventory";
 import AdminReservations from "./pages/admin/Reservations";
 import AdminCheckoutDesk from "./pages/admin/CheckoutDesk";
@@ -58,6 +61,7 @@ export default function App() {
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
             </Route>
+            <Route path="/auth/cspc-verify" element={<CspcVerify />} />
             <Route element={<Layout />}>
               <Route index element={<Catalog />} />
               <Route path="catalog" element={<Catalog />} />
@@ -67,11 +71,18 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route path="dashboard" element={<Dashboard />} />
                 <Route path="my-loans" element={<MyLoans />} />
+<<<<<<< HEAD
                 <Route path="my-reservations" element={<MyReservations />} />
+=======
+                <Route path="my-concerns" element={<MyConcerns />} />
+                <Route path="my-concerns/:id" element={<MyConcerns />} />
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
                 <Route path="cart" element={<Cart />} />
                 <Route path="credits" element={<Credits />} />
                 <Route element={<RequireAdmin />}>
                   <Route path="admin/requests" element={<AdminRequests />} />
+                  <Route path="admin/concerns" element={<AdminConcerns />} />
+                  <Route path="admin/concerns/:id" element={<AdminConcerns />} />
                   <Route path="admin/users" element={<AdminUsers />} />
                   <Route path="admin/inventory" element={<AdminInventory />} />
                   <Route path="admin/scan" element={<AdminCheckoutDesk />} />

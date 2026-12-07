@@ -343,19 +343,11 @@ function StudentView({ data }: { data: StudentDashboard }) {
         <StatCard label="Total Requests" value={data.totalRequests} />
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader
-            title="Due Soon"
-            actions={
-              <Link to="/my-loans">
-                <Button variant="secondary" size="sm">
-                  View all
-                </Button>
-              </Link>
-            }
-          />
+        <Card overflow="hidden">
+          <CardHeader title="Due Soon" />
           <LoanRows loans={data.dueSoon} />
         </Card>
+<<<<<<< HEAD
         <Card>
           <CardHeader
             title="Recent Requests"
@@ -365,6 +357,10 @@ function StudentView({ data }: { data: StudentDashboard }) {
               </Link>
             }
           />
+=======
+        <Card overflow="hidden">
+          <CardHeader title="Recent Requests" />
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
           <LoanRows loans={data.recent} />
         </Card>
       </div>

@@ -221,15 +221,9 @@
 /* -------------------------------------------------- component classes (css) */
 
 [data-theme="dark"] .card {
-  border-color: rgba(148, 163, 184, 0.2);
+  border-color: rgba(148, 163, 184, 0.18);
   background-color: #0b1120;
-  box-shadow:
-    0 12px 30px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.025);
-}
-
-[data-theme="dark"] .card-header {
-  border-bottom-color: rgba(148, 163, 184, 0.18);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
 [data-theme="dark"] .card-title {

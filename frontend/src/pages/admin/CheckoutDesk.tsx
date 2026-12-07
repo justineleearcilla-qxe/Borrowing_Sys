@@ -316,6 +316,7 @@ export default function AdminCheckoutDesk() {
       )}
 
       <Card>
+<<<<<<< HEAD
         <CardHeader title="Today" />
         {todayError && (
           <div className="p-4">
@@ -374,18 +375,17 @@ export default function AdminCheckoutDesk() {
       </Card>
 
       <Card className="mt-6">
+=======
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
         <CardHeader
           title="Find an item or borrower"
           actions={
-            <div className="w-full sm:w-auto sm:max-w-full sm:flex-none">
+            <div className="w-full sm:w-80 sm:flex-none">
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={searchPlaceholder}
                 aria-label="Search by item name, item code, or borrower name"
-                style={{
-                  width: `min(100%, ${searchPlaceholder.length + 4}ch)`,
-                }}
               />
             </div>
           }
@@ -405,13 +405,13 @@ export default function AdminCheckoutDesk() {
           )}
           {searchResults.length > 0 && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(220px,0.8fr),minmax(0,1.5fr)]">
-              <div className="divide-y divide-slate-200 border border-slate-200">
+              <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200">
                 {searchResults.map(({ item, openLoans }) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setSelectedItemId(item.id)}
-                    className={`flex w-full items-start justify-between gap-3 px-3 py-3 text-left transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-700 ${
+                    className={`flex w-full items-start justify-between gap-3 px-3 py-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-700 ${
                       selectedItemId === item.id
                         ? "bg-primary-50 text-primary-950"
                         : "text-slate-800"
@@ -470,10 +470,135 @@ export default function AdminCheckoutDesk() {
         </div>
       </Card>
 
+      <Card className="mt-6">
+        <CardHeader title="Today" />
+        {todayError && (
+          <div className="p-4">
+            <Alert tone="error">{todayError}</Alert>
+          </div>
+        )}
+        {todayLoading ? (
+          <div className="flex justify-center py-10 text-primary-800">
+            <Spinner className="h-7 w-7" />
+          </div>
+        ) : todayLoans.length === 0 && todayReservations.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              title="Nothing needs attention today"
+              hint="Approved pickups, due-today loans, and overdue loans will appear here."
+            />
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-200">
+            {todayReservations.map((reservation) => (
+              <div
+                key={`reservation-${reservation.id}`}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-800">
+                    {reservation.item.name}{" "}
+                    <span className="font-normal">·</span>{" "}
+                    {reservation.user?.name}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {reservation.item.code} · Qty {reservation.quantity} ·
+                    Pickup {formatDate(reservation.reservationDate)}
+                    {reservation.pickupTime
+                      ? ` at ${reservation.pickupTime}`
+                      : ""}
+                  </p>
+                  <Badge tone="blue" className="mt-1">
+                    Approved reservation
+                  </Badge>
+                </div>
+                <Button
+                  size="sm"
+                  disabled={busyKey === `reservation-${reservation.id}`}
+                  onClick={() => openReservationPickup(reservation)}
+                >
+                  {busyKey === `reservation-${reservation.id}`
+                    ? "Processing..."
+                    : "Mark picked up"}
+                </Button>
+              </div>
+            ))}
+            {todayLoans.map(renderLoan)}
+          </div>
+        )}
+      </Card>
+
       <Modal
+<<<<<<< HEAD
+=======
+        open={Boolean(pickupReservation)}
+        onClose={() => setPickupReservation(null)}
+        title="Verify reservation pickup"
+        showCloseButton={false}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setPickupReservation(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={
+                !pickupVerified ||
+                pickupCode.length !== 6 ||
+                busyKey === `reservation-${pickupReservation?.id}`
+              }
+              onClick={() => void submitReservationPickup()}
+            >
+              Confirm pickup
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Ask the borrower to show the pickup code from My Reservations and
+            match their school ID to this approved reservation.
+          </p>
+          <div className="border border-slate-200 p-3 text-sm">
+            <p className="font-semibold text-slate-800">
+              {pickupReservation?.user?.name}
+            </p>
+            <p className="mt-1 text-slate-600">
+              {pickupReservation?.item.name} · {pickupReservation?.item.code} ·
+              Qty {pickupReservation?.quantity}
+            </p>
+          </div>
+          <Field label="Six-digit pickup code">
+            <Input
+              value={pickupCode}
+              onChange={(event) => setPickupCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              aria-label="Six-digit pickup code"
+            />
+          </Field>
+          <label
+            htmlFor="reservation-borrower-verified"
+            className="flex items-start gap-2 text-sm text-slate-700"
+          >
+            <input
+              id="reservation-borrower-verified"
+              type="checkbox"
+              className="mt-1 h-4 w-4 rounded-none accent-primary-800"
+              checked={pickupVerified}
+              onChange={(event) => setPickupVerified(event.target.checked)}
+            />
+            I matched the borrower’s school ID to the name on this reservation.
+          </label>
+        </div>
+      </Modal>
+
+      <Modal
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
         open={Boolean(checkoutLoan)}
         onClose={() => setCheckoutLoan(null)}
         title="Verify borrower before checkout"
+        showCloseButton={false}
         footer={
           <>
             <Button variant="secondary" onClick={() => setCheckoutLoan(null)}>
@@ -525,6 +650,7 @@ export default function AdminCheckoutDesk() {
         open={Boolean(returnLoan)}
         onClose={() => setReturnLoan(null)}
         title={`Process return #${returnLoan?.id ?? ""}`}
+        showCloseButton={false}
         footer={
           <>
             <Button variant="secondary" onClick={() => setReturnLoan(null)}>

@@ -81,7 +81,7 @@ export default function Catalog() {
 
   return (
     <>
-      <section className="catalog-hero mb-8 overflow-hidden p-6 text-white shadow-sm sm:p-9">
+      <section className="catalog-hero mb-8 overflow-hidden rounded-2xl p-6 text-white shadow-sm sm:p-9">
         <div className="relative z-10 max-w-3xl">
           <div className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-cyan-200">
             <span className="h-2 w-2 bg-amber-300" /> Campus equipment desk
@@ -151,10 +151,10 @@ export default function Catalog() {
         description="Browse by category or search by name or code; filter for items available now."
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px,1fr]">
-        <aside className="space-y-2">
+        <aside className="space-y-2 lg:sticky lg:top-4">
           <button
             onClick={() => setCategoryId(null)}
-            className={`flex w-full items-center justify-between border px-4 py-3 text-left text-sm font-semibold transition-colors ${
+            className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-semibold transition-colors ${
               categoryId === null
                 ? "border-primary-800 bg-primary-800 text-white"
                 : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -173,7 +173,7 @@ export default function Catalog() {
             <button
               key={c.id}
               onClick={() => setCategoryId(c.id)}
-              className={`flex w-full items-center gap-3 border px-4 py-3 text-left transition-colors ${
+              className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
                 categoryId === c.id
                   ? "border-primary-800 bg-primary-800 text-white"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -195,7 +195,7 @@ export default function Catalog() {
         </aside>
 
         <div>
-          <Card className="mb-4 p-4">
+          <Card className="mb-4 p-4 lg:sticky lg:top-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <Input
@@ -233,7 +233,7 @@ export default function Catalog() {
                     style={{ animationDelay: `${index * 45}ms` }}
                   >
                     <div
-                      className={`flex h-36 items-center justify-center overflow-hidden ${out ? "bg-slate-100" : "bg-primary-50"} text-primary-300`}
+                      className={`flex h-36 items-center justify-center overflow-hidden rounded-t-2xl ${out ? "bg-slate-100" : "bg-primary-50"} text-primary-300`}
                     >
                       {item.imageUrl ? (
                         <img

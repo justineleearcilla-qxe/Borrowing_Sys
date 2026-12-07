@@ -1,17 +1,33 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { useAuth } from "../context/AuthContext";
 import { Alert, Button, Field, Input } from "../components/ui";
 import { Icon } from "../components/Icon";
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const googleClientId =
+    (import.meta as unknown as { env: Record<string, string> }).env
+      .VITE_GOOGLE_CLIENT_ID?.trim() ?? "";
+  const [googleButtonWidth, setGoogleButtonWidth] = useState(() =>
+    Math.min(400, Math.max(220, window.innerWidth - 64)),
+  );
+
+  useEffect(() => {
+    function updateGoogleButtonWidth() {
+      setGoogleButtonWidth(Math.min(400, Math.max(220, window.innerWidth - 64)));
+    }
+
+    window.addEventListener("resize", updateGoogleButtonWidth);
+    return () => window.removeEventListener("resize", updateGoogleButtonWidth);
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -22,6 +38,24 @@ export default function Login() {
       navigate("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onGoogleSuccess(credential: string | undefined) {
+    setError("");
+    if (!credential) {
+      setError("Google did not return a sign-in credential. Please try again.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await loginWithGoogle(credential);
+      navigate("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in failed");
     } finally {
       setBusy(false);
     }
@@ -95,6 +129,34 @@ export default function Login() {
             </Link>
           </p>
         </form>
+        <div className="my-4 flex items-center gap-3 text-xs text-slate-300">
+          <span className="h-px flex-1 bg-slate-400/60" aria-hidden="true" />
+          <span>Or sign in with</span>
+          <span className="h-px flex-1 bg-slate-400/60" aria-hidden="true" />
+        </div>
+        {googleClientId ? (
+          <div
+            className={`flex justify-center bg-transparent p-0 shadow-none${busy ? " pointer-events-none opacity-60" : ""}`}
+            aria-busy={busy}
+            style={{ filter: "drop-shadow(0 2px 6px rgba(0, 0, 0, 0.3))" }}
+          >
+            <GoogleOAuthProvider clientId={googleClientId}>
+              <GoogleLogin
+                onSuccess={(response) => onGoogleSuccess(response.credential)}
+                onError={() => setError("Google sign-in was cancelled or failed. Please try again.")}
+                text="continue_with"
+                theme="outline"
+                size="large"
+                shape="rectangular"
+                width={googleButtonWidth}
+              />
+            </GoogleOAuthProvider>
+          </div>
+        ) : (
+          <p className="text-center text-xs text-slate-300" role="status">
+            Google sign-in is not configured in this environment yet.
+          </p>
+        )}
       </div>
     </div>
   );

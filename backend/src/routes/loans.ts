@@ -4,7 +4,17 @@ import { Prisma, RequestStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireAdmin } from "../middleware/auth";
 import { runMaintenanceSweep } from "../services/cron";
+<<<<<<< HEAD
 import { assertBorrowable } from "../services/credits";
+=======
+import {
+  applyCreditPenalty,
+  assertBorrowable,
+  CREDITS_PER_PENALTY_POINT,
+} from "../services/credits";
+import { consumeDeskCode } from "../services/deskCode";
+import { schoolDateCutoff } from "../services/cron";
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
 import {
   assertSlotFree,
   lockItemForHold,
@@ -443,7 +453,7 @@ router.patch(
       throw new ApiError(409, "Only borrowed or overdue loans can be returned");
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       await lockItemForHold(tx, loan.itemId);
       const current = await tx.loan.findUnique({ where: { id } });
       if (!current) throw new ApiError(404, "Loan not found");
@@ -453,6 +463,9 @@ router.patch(
         throw new ApiError(409, "Only borrowed or overdue loans can be returned");
 
       const returnedAt = new Date();
+      const lateReturn =
+        current.status === "BORROWED" &&
+        current.returnDate < schoolDateCutoff(returnedAt);
       const remarks = cleanNote
         ? `${current.remarks ? current.remarks + " | " : ""}Return note (${finalOutcome}): ${cleanNote}`
         : current.remarks;
@@ -502,13 +515,28 @@ router.patch(
         }
       }
 
-      return tx.loan.findUniqueOrThrow({ where: { id } });
+      const penalty = lateReturn
+        ? await applyCreditPenalty(tx, {
+            userId: current.userId,
+            loanId: current.id,
+            reason: "OVERDUE_RETURN",
+          })
+        : null;
+      const updatedLoan = await tx.loan.findUniqueOrThrow({ where: { id } });
+      return { loan: updatedLoan, penalty };
     });
 
     // The unit is back - anyone waiting for a window on it can be offered.
     await releaseSlot(loan.itemId);
+    if (result.penalty) {
+      await sendMail(
+        result.penalty.user.email,
+        "Late equipment return notice",
+        `Dear ${result.penalty.user.name},\n\nThe return for "${loan.item.name}" (${loan.item.code}) was recorded after its due date. ${result.penalty.points} penalty points were added (${result.penalty.points * CREDITS_PER_PENALTY_POINT} credits). Your current penalty-point total is ${result.penalty.user.penaltyPoints}.${result.penalty.newlyBlacklisted ? "\n\nYour borrowing privileges have been suspended after reaching the blacklist threshold. Contact the equipment office to appeal." : ""}\n\nEquipment Desk`,
+      );
+    }
 
-    res.json(updated);
+    res.json(result.loan);
   }),
 );
 

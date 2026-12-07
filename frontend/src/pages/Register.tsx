@@ -2,22 +2,20 @@ import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Alert, Button, Field, Input, Select } from "../components/ui";
-import { Icon } from "../components/Icon";
 
 export default function Register() {
-  const { register } = useAuth();
+  const { registerTraditional } = useAuth();
   const [form, setForm] = useState({
     name: "",
     email: "",
-    password: "",
-    confirm: "",
     department: "",
   });
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [error, setError] = useState("");
-  const [registered, setRegistered] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   function set<K extends keyof typeof form>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -26,19 +24,23 @@ export default function Register() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError("");
-    if (form.password !== form.confirm) {
-      setError("Passwords do not match");
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    if (!privacyAcknowledged) {
+      setError("Please acknowledge the privacy notice before continuing.");
       return;
     }
     setBusy(true);
     try {
-      await register({
+      const message = await registerTraditional({
         name: form.name,
         email: form.email,
-        password: form.password,
+        password,
         department: form.department || undefined,
       });
-      setRegistered(true);
+      setSuccessMessage(message);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration failed");
     } finally {
@@ -61,15 +63,11 @@ export default function Register() {
             Camarines Sur Polytechnic Colleges
           </p>
           <h1 className="text-2xl font-bold text-white">Create your account</h1>
-          <p className="text-sm text-slate-300">
-            Register with your CSPC email ending in @my.cspc.edu.ph
-          </p>
         </div>
-        {registered ? (
+        {successMessage ? (
           <div className="card space-y-4 p-6">
             <Alert tone="success">
-              Registration submitted. Your account must be approved by an
-              administrator before you can sign in.
+              Your account is active. You can now sign in.
             </Alert>
             <Link
               to="/login"
@@ -98,51 +96,6 @@ export default function Register() {
               required
             />
           </Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Password">
-              <div className="relative">
-                <Input
-                  type={showPassword ? "text" : "password"}
-                  value={form.password}
-                  onChange={(e) => set("password", e.target.value)}
-                  placeholder="Min. 8 characters"
-                  required
-                  minLength={8}
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((visible) => !visible)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                  className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-800"
-                >
-                  <Icon name={showPassword ? "eye-off" : "eye"} className="h-5 w-5" />
-                </button>
-              </div>
-            </Field>
-            <Field label="Confirm password">
-              <div className="relative">
-                <Input
-                  type={showConfirmPassword ? "text" : "password"}
-                  value={form.confirm}
-                  onChange={(e) => set("confirm", e.target.value)}
-                  required
-                  minLength={8}
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword((visible) => !visible)}
-                  aria-label={showConfirmPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showConfirmPassword}
-                  className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-800"
-                >
-                  <Icon name={showConfirmPassword ? "eye-off" : "eye"} className="h-5 w-5" />
-                </button>
-              </div>
-            </Field>
-          </div>
           <Field label="College / Department (optional)">
             <Select
               value={form.department}
@@ -166,8 +119,14 @@ export default function Register() {
               </option>
             </Select>
           </Field>
+          <p className="text-xs leading-relaxed text-slate-500">
+            Your name, school email, college, and requests are used to manage
+            your account and equipment borrowing. Your password is stored as a
+            one-way hash, not as readable text. Authorized administrators can
+            view your account and request details to manage the service.
+          </p>
           <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? "Creating account..." : "Register"}
+            {busy ? "Submitting request..." : "Create account"}
           </Button>
           <p className="text-center text-sm text-slate-500">
             Already have an account?{" "}

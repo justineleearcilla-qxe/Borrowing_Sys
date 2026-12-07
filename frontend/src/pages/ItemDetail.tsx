@@ -310,7 +310,7 @@ export default function ItemDetail() {
         }
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
+        <Card overflow="hidden">
           <div
             className={`flex h-56 items-center justify-center ${item.availableQuantity === 0 ? "bg-slate-100" : "bg-primary-50"} text-primary-300`}
           >

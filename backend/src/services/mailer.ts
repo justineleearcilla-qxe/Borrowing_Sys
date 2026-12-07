@@ -10,6 +10,29 @@ const transporter = env.SMTP_HOST
     })
   : null
 
+export type VerificationMailMode = 'smtp' | 'console' | 'unavailable'
+
+export function getVerificationMailMode(): VerificationMailMode {
+  if (transporter) return 'smtp'
+  return env.NODE_ENV === 'production' ? 'unavailable' : 'console'
+}
+
+export async function sendVerificationMail(
+  to: string,
+  subject: string,
+  text: string,
+): Promise<void> {
+  if (!transporter) {
+    if (env.NODE_ENV === 'production') {
+      throw new Error('SMTP is not configured for production email verification')
+    }
+    console.info(`[mail:console] to=${to} subject="${subject}"\n${text}\n`)
+    return
+  }
+
+  await transporter.sendMail({ from: env.MAIL_FROM, to, subject, text })
+}
+
 export async function sendMail(to: string, subject: string, text: string): Promise<void> {
   if (!transporter) {
     console.log(`[mail:console] to=${to} subject="${subject}"\n${text}\n`)

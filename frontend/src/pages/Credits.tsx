@@ -14,6 +14,7 @@ import {
   StatCard,
 } from "../components/ui";
 import { Icon } from "../components/Icon";
+import { formatDate, formatDateTime } from "../lib/format";
 
 /** Tailwind classes per tier tone (kept parallel to Badge tones). */
 const toneText: Record<CreditTier["tone"], string> = {
@@ -84,7 +85,21 @@ export default function Credits() {
     );
   }
 
+<<<<<<< HEAD
   const { credits, tier, tiers, stats, canBorrow } = summary;
+=======
+  const {
+    credits,
+    tier,
+    stats,
+    canBorrow,
+    suspendBelow,
+    penaltyPoints,
+    penaltyPolicy,
+    penaltyEvents,
+    unattributedPenaltyPoints,
+  } = summary;
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
 
   return (
     <>
@@ -104,10 +119,15 @@ export default function Credits() {
       {!canBorrow && (
         <div className="mb-4">
           <Alert tone="error">
+<<<<<<< HEAD
             Borrowing is currently suspended for your account ({credits}/100
             credits, minimum {summary.suspendBelow}). Return any overdue
             equipment to restore your privileges, or contact the equipment
             desk.
+=======
+            Your borrowing privileges are suspended (below {suspendBelow} credits or
+            blacklisted). Contact the equipment desk to review your account.
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
           </Alert>
         </div>
       )}
@@ -140,6 +160,7 @@ export default function Credits() {
             </div>
             <p className="mt-2 text-xs text-slate-500">{summary.formula}</p>
           </div>
+<<<<<<< HEAD
         </div>
         <p className="mt-4 max-w-2xl text-sm text-slate-600">
           {tier.description}
@@ -215,6 +236,95 @@ export default function Credits() {
           </div>
         </div>
       </Card>
+=======
+          <p className="text-sm text-slate-600">{tier.description}</p>
+          <p className="text-xs text-slate-500">Score rule: {summary.formula}</p>
+        </div>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard label="Total Requests" value={stats.totalLoans} />
+        <StatCard label="On-time Returns" value={stats.onTimeReturns} tone="green" />
+        <StatCard
+          label="Overdue / Late"
+          value={stats.overdueCount + stats.lateReturns}
+          tone={stats.overdueCount + stats.lateReturns > 0 ? "red" : "default"}
+        />
+      </div>
+
+      <Card className="mt-6">
+        <CardHeader title="How penalties affect your credits" />
+        <div className="card-body space-y-3 text-sm text-slate-700">
+          <p>
+            Every penalty point deducts {penaltyPolicy.creditsPerPoint} credits
+            from your starting score of 100.
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              An approved request not collected by the end of its pickup date
+              expires and adds {penaltyPolicy.missedPickupPoints} point
+              ({penaltyPolicy.missedPickupPoints * penaltyPolicy.creditsPerPoint} credits).
+            </li>
+            <li>
+              Each overdue return adds {penaltyPolicy.overdueReturnPoints} points
+              ({penaltyPolicy.overdueReturnPoints * penaltyPolicy.creditsPerPoint} credits).
+            </li>
+            <li>
+              Below {penaltyPolicy.suspendBelow} credits, new borrowing,
+              reservation, and waitlist requests are blocked.
+            </li>
+            <li>
+              At {penaltyPolicy.blacklistAt} accumulated points, borrowing
+              privileges are blacklisted and staff review is required.
+            </li>
+          </ul>
+          {unattributedPenaltyPoints > 0 && (
+            <p className="text-xs text-slate-500">
+              {unattributedPenaltyPoints} current penalty point
+              {unattributedPenaltyPoints === 1 ? "" : "s"} predate itemized
+              penalty history. They still count toward your score.
+            </p>
+          )}
+        </div>
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader title="Recent penalty history" />
+        {penaltyEvents.length === 0 ? (
+          <div className="p-5">
+            <EmptyState
+              title="No itemized penalties"
+              hint="Any future missed-pickup or overdue-return penalties will appear here."
+            />
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-200">
+            {penaltyEvents.map((event) => (
+              <div
+                key={event.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-slate-800">
+                    {event.reason === "MISSED_PICKUP"
+                      ? "Missed pickup"
+                      : "Overdue return"}{" "}
+                    - {event.loan.item.name} ({event.loan.item.code})
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Pickup date {formatDate(event.loan.dateNeeded)} · Recorded{" "}
+                    {formatDateTime(event.createdAt)}
+                  </p>
+                </div>
+                <Badge tone="red">
+                  +{event.points} {event.points === 1 ? "point" : "points"}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
     </>
   );
 }

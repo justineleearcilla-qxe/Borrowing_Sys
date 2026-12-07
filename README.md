@@ -30,12 +30,25 @@ For service creation, environment variables, migrations, initial admin setup, an
 - Submit multi-item borrowing requests and date-based reservations.
 - Join a waitlist when a requested reservation window is unavailable; waitlist offers hold an available slot for a limited time.
 - Track borrowing and reservation status, notifications, and account penalty points.
+- Submit a concern from the borrower portal, follow its status and replies, and continue the conversation; administrators can reply or update the status, with in-app notifications to the borrower.
 - Administer user accounts, equipment, categories, reservations, and borrowing requests.
 - Use the admin checkout desk to confirm a borrower and process collection or returns, including item condition.
 - View dashboards and export administrative reports to Excel or PDF.
 - Automatically process overdue loans, reminders, expired requests, and waitlist offers through scheduled backend jobs.
 
+<<<<<<< HEAD
 New registrations create pending borrower accounts and require administrator approval before sign-in. Registration currently checks the configured school email suffix, but does not verify ownership of the mailbox. The database schema includes a `FACULTY` role; the public registration flow creates `STUDENT` accounts, while administrator accounts are provisioned separately.
+=======
+Traditional registration is limited to the configured school email suffix. It creates a `PENDING` `STUDENT` account with a password; an administrator must approve the account before password sign-in is allowed. Google sign-in verifies a Google ID token, a verified email, the configured school email suffix, and the Google Workspace hosted-domain claim. A new matching Google account creates an active `STUDENT`; an existing account must already be active. These checks do not confirm school enrollment or identity beyond control of the Google Workspace account. The separate email-link registration flow remains in the code but is disabled by default; if enabled, it sends a single-use link that expires after 15 minutes and requires the user to set an EquipHub password. Administrator accounts are provisioned separately.
+
+Eligible borrowing requests and scheduled reservations are automatically approved when the signed-in account is active, has at least 50 borrowing credits, is not blacklisted, and the item and requested date window pass the availability checks. An unavailable item, conflicting hold, or suspended account is rejected rather than left waiting for an approval. Waitlist entries remain a separate FIFO flow: claiming an unexpired offer creates an automatically approved reservation.
+
+An approved loan request that is not checked out by the end of its pickup date expires automatically and adds 1 penalty point (20 credits). An overdue return adds 2 points (40 credits). Each point removes 20 credits from the starting score of 100; borrowing actions are blocked below 50 credits, and 6 accumulated points trigger a blacklist requiring staff review. The Borrowing Credits page explains the policy and shows recorded penalty events.
+
+Concern reports are authenticated, text-based conversations. Borrowers can view and reply to their own reports; administrators can review the queue, reply, and update report status. Admin replies and status changes create in-app notifications for the borrower. Do not include passwords or other sensitive information in a report.
+
+Pickup and return still require an in-person desk interaction. The borrower generates a six-digit code for the exact approved request, reservation, or active loan. It expires after five minutes, can be used once, and is stored server-side as a keyed digest rather than plaintext. Generating another code revokes the previous unused code for that record. Staff must confirm the borrower's school ID; for returns, staff also record the item's condition and any notes.
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
 
 ## Technology
 
@@ -48,6 +61,8 @@ New registrations create pending borrower accounts and require administrator app
 | Authentication | JWT sessions, bcrypt password hashing, role-based authorization |
 | Other services | Nodemailer, node-cron, multer, ExcelJS, PDFKit |
 | Hosting | Render Static Site, Web Service, and PostgreSQL |
+
+The default traditional registration flow does not require SMTP. Configure working SMTP for reminders and before enabling optional email-link registration. In local development without SMTP, an enabled email-link flow logs its link in the backend console.
 
 ## Repository map
 
@@ -141,14 +156,18 @@ Vite starts at `http://localhost:5173`. In local development, the frontend proxi
 Backend settings are documented in [`backend/.env.example`](./backend/.env.example). Important variables include:
 
 - `DATABASE_URL` — PostgreSQL connection string.
+- `NODE_ENV` — use `production` on Render; leave unset or `development` locally.
 - `JWT_SECRET`, `JWT_EXPIRES_IN` — token signing secret and expiry.
+- `CSRF_SECRET` — signs CSRF tokens; production requires a unique random value of at least 32 characters.
 - `CLIENT_ORIGIN` — comma-separated exact origins permitted by CORS.
 - `SCHOOL_EMAIL_DOMAIN` — email suffix accepted by registration and login.
+- `GOOGLE_CLIENT_ID` and `GOOGLE_HOSTED_DOMAIN` — verify Google sign-in tokens and the expected Workspace domain. The hosted domain defaults to the configured school email domain without its `@`.
+- `EMAIL_LINK_REGISTRATION_ENABLED` — optional email-link registration switch; defaults to `false`.
 - `LEGACY_SCHOOL_EMAIL_DOMAIN`, `LEGACY_SCHOOL_EMAIL_LOGIN_UNTIL` — optional temporary legacy login suffix; both must be configured together.
 - `UPLOAD_DIR` — directory for uploaded equipment images.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` — optional email delivery configuration.
 
-The frontend uses `VITE_API_URL` at build time in deployed environments. Set it to the backend API base URL ending in `/api`; changing it requires a frontend rebuild/redeploy. Do not commit real environment files or secrets.
+The frontend uses `VITE_API_URL` at build time in deployed environments. Set it to the backend API base URL ending in `/api`; changing it requires a frontend rebuild/redeploy. Set `VITE_GOOGLE_CLIENT_ID` to the same public OAuth web client ID as backend `GOOGLE_CLIENT_ID` to display and use Google sign-in. Do not commit real environment files or secrets.
 
 ## API route groups
 
@@ -162,6 +181,7 @@ All API routes are prefixed with `/api`.
 | `/reservations` | Date-based equipment reservations |
 | `/waitlist` | Join/leave a waitlist and manage reservation offers |
 | `/notifications` | In-app notifications |
+| `/concerns` | Borrower concern reports and administrator replies/status updates |
 | `/credits` | Account credit and penalty information |
 | `/dashboard`, `/reports` | Dashboard data and administrative reports/exports |
 | `/users` | Administrator user management |
@@ -196,3 +216,8 @@ npm run typecheck
 ```
 
 For architecture and documentation work, start with [CLAUDE.md](./CLAUDE.md) and verify behavior against the code before documenting it.
+<<<<<<< HEAD
+=======
+
+The backend integration test `npm run test:workflows` exercises registration, automatic approval, reservation pickup, waitlist claims, desk-code enforcement, and concern ownership, replies, status changes, and notifications. It refuses to run unless `DATABASE_URL` points to a local PostgreSQL host; use a local test database, never the Render database.
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)

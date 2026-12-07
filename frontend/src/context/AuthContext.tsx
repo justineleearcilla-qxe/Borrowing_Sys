@@ -1,43 +1,36 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from 'react'
-import { api, apiErrorMessage } from '../api/client'
+import { api, apiErrorMessage, resetCsrfTokenCache } from '../api/client'
 import type { User } from '../types'
 
 interface AuthContextValue {
   user: User | null
   loading: boolean
   login: (email: string, password: string) => Promise<void>
-  register: (payload: { name: string; email: string; password: string; department?: string }) => Promise<void>
+  loginWithGoogle: (credential: string) => Promise<void>
+  register: (payload: { name: string; email: string; department?: string }) => Promise<string>
+  registerTraditional: (payload: {
+    name: string
+    email: string
+    password: string
+    department?: string
+  }) => Promise<string>
+  completeRegistration: (token: string, password: string) => Promise<void>
   logout: () => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => {
-    try {
-      const raw = localStorage.getItem('user')
-      return raw ? (JSON.parse(raw) as User) : null
-    } catch {
-      return null
-    }
-  })
-  const [loading, setLoading] = useState<boolean>(() => Boolean(localStorage.getItem('token')))
+  const [user, setUser] = useState<User | null>(null)
+  const [loading, setLoading] = useState<boolean>(true)
 
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (!token) {
-      setLoading(false)
-      return
-    }
     api
       .get<User>('/auth/me')
       .then((res) => {
         setUser(res.data)
-        localStorage.setItem('user', JSON.stringify(res.data))
       })
       .catch(() => {
-        localStorage.removeItem('token')
-        localStorage.removeItem('user')
         setUser(null)
       })
       .finally(() => setLoading(false))
@@ -46,18 +39,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     try {
       const res = await api.post('/auth/login', { email, password })
-      localStorage.setItem('token', res.data.token)
-      localStorage.setItem('user', JSON.stringify(res.data.user))
       setUser(res.data.user)
     } catch (e) {
       throw new Error(apiErrorMessage(e, 'Login failed'))
     }
   }, [])
 
+  const loginWithGoogle = useCallback(async (credential: string) => {
+    try {
+      const res = await api.post('/auth/google', { credential })
+      setUser(res.data.user)
+    } catch (e) {
+      throw new Error(apiErrorMessage(e, 'Google sign-in failed'))
+    }
+  }, [])
+
   const register = useCallback(
-    async (payload: { name: string; email: string; password: string; department?: string }) => {
+    async (payload: { name: string; email: string; department?: string }) => {
       try {
-        await api.post('/auth/register', payload)
+        const res = await api.post<{ message: string }>('/auth/register', payload)
+        return res.data.message
       } catch (e) {
         throw new Error(apiErrorMessage(e, 'Registration failed'))
       }
@@ -65,13 +66,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   )
 
-  const logout = useCallback(() => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
+  const registerTraditional = useCallback(
+    async (payload: {
+      name: string
+      email: string
+      password: string
+      department?: string
+    }) => {
+      try {
+        const res = await api.post<{ message: string }>(
+          '/auth/register/traditional',
+          payload
+        )
+        return res.data.message
+      } catch (e) {
+        throw new Error(apiErrorMessage(e, 'Registration failed'))
+      }
+    },
+    []
+  )
+
+  const completeRegistration = useCallback(
+    async (token: string, password: string) => {
+      try {
+        const res = await api.post<{ user: User }>('/auth/register/verify', {
+          token,
+          password,
+        })
+        setUser(res.data.user)
+      } catch (e) {
+        throw new Error(apiErrorMessage(e, 'Could not verify your email'))
+      }
+    },
+    []
+  )
+
+  const logout = useCallback(async () => {
+    try {
+      await api.post('/auth/logout')
+    } catch {
+      /* ignore logout errors - always clear local state */
+    }
+    resetCsrfTokenCache()
     setUser(null)
   }, [])
 
-  return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, register, registerTraditional, completeRegistration, logout }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth(): AuthContextValue {

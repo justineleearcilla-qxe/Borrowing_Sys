@@ -40,14 +40,16 @@ export function Button({
 export function Card({
   className,
   style,
+  overflow = "visible",
   children,
 }: {
   className?: string;
   style?: CSSProperties;
+  overflow?: "hidden" | "visible" | "auto" | "scroll";
   children: ReactNode;
 }) {
   return (
-    <div className={clsx("card", className)} style={style}>
+    <div className={clsx("card", className)} style={{ overflow, ...style }}>
       {children}
     </div>
   );
@@ -141,7 +143,7 @@ export function Alert({
   return (
     <div
       className={clsx(
-        "flex items-start justify-between gap-3 border px-4 py-3 text-sm font-medium",
+        "flex items-start justify-between gap-3 border px-4 py-3 text-sm font-medium rounded-lg",
         tones[tone],
       )}
     >

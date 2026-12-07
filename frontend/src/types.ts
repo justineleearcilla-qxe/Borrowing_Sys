@@ -11,7 +11,14 @@ export type ReservationStatus =
 export type ItemStatus = 'AVAILABLE' | 'MAINTENANCE' | 'RETIRED'
 export type ItemCondition = 'NEW' | 'GOOD' | 'DAMAGED'
 export type WaitlistStatus = 'WAITING' | 'OFFERED' | 'CLAIMED' | 'CANCELLED' | 'EXPIRED'
-export type AppNotificationType = 'WAITLIST_OFFER' | 'WAITLIST_CLAIMED' | 'WAITLIST_MISSED'
+export type AppNotificationType =
+  | 'WAITLIST_OFFER'
+  | 'WAITLIST_CLAIMED'
+  | 'WAITLIST_MISSED'
+  | 'CONCERN_REPLY'
+  | 'CONCERN_STATUS'
+export type SupportConcernCategory = 'ACCOUNT' | 'BORROWING' | 'EQUIPMENT' | 'OTHER'
+export type SupportConcernStatus = 'NEW' | 'IN_REVIEW' | 'WAITING_ON_USER' | 'RESOLVED'
 
 export interface User {
   id: number
@@ -154,6 +161,36 @@ export interface AppNotification {
   createdAt: string
 }
 
+export interface SupportMessage {
+  id: number
+  concernId: number
+  authorId: number
+  body: string
+  createdAt: string
+  author: {
+    id: number
+    name: string
+    role: Role
+  }
+}
+
+export interface SupportConcern {
+  id: number
+  userId: number
+  category: SupportConcernCategory
+  subject: string
+  status: SupportConcernStatus
+  createdAt: string
+  updatedAt: string
+  messageCount?: number
+  reporter?: {
+    id: number
+    name: string
+    email: string
+  }
+  messages?: SupportMessage[]
+}
+
 export interface StudentDashboard {
   role: 'BORROWER'
   activeLoans: number
@@ -206,6 +243,25 @@ export interface CreditsSummary {
   canBorrow: boolean
   suspendBelow: number
   formula: string
+  penaltyPolicy: {
+    creditsPerPoint: number
+    missedPickupPoints: number
+    overdueReturnPoints: number
+    suspendBelow: number
+    blacklistAt: number
+  }
+  unattributedPenaltyPoints: number
+  penaltyEvents: Array<{
+    id: number
+    reason: 'MISSED_PICKUP' | 'OVERDUE_RETURN'
+    points: number
+    createdAt: string
+    loan: {
+      id: number
+      dateNeeded: string
+      item: { name: string; code: string }
+    }
+  }>
   tier: CreditTier
   tiers: CreditTier[]
   stats: {

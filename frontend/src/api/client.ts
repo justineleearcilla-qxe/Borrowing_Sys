@@ -1,27 +1,75 @@
 import axios from "axios";
 
-// Updated line below:
 export const api = axios.create({
   baseURL:
     (import.meta as unknown as { env: Record<string, string> }).env
       .VITE_API_URL || "/api",
+  withCredentials: true,
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+let csrfToken: string | null = null;
+let csrfTokenRequest: Promise<string> | null = null;
+
+function isPublicPage(pathname: string): boolean {
+  return (
+    pathname === "/" ||
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/catalog" ||
+    pathname === "/auth/cspc-verify" ||
+    pathname.startsWith("/items/")
+  );
+}
+
+async function getCsrfToken(): Promise<string> {
+  if (csrfToken) return csrfToken;
+  if (!csrfTokenRequest) {
+    csrfTokenRequest = api
+      .get<{ csrfToken?: unknown }>("/auth/csrf")
+      .then((response) => {
+        const token = response.data?.csrfToken;
+        if (typeof token !== "string" || token.length === 0) {
+          throw new Error("The server did not provide a CSRF token");
+        }
+        csrfToken = token;
+        return token;
+      });
+  }
+  try {
+    return await csrfTokenRequest;
+  } finally {
+    csrfTokenRequest = null;
+  }
+}
+
+export function resetCsrfTokenCache(): void {
+  csrfToken = null;
+  csrfTokenRequest = null;
+}
+
+api.interceptors.request.use(async (config) => {
+  const method = (config.method ?? "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    config.headers["X-CSRF-Token"] = await getCsrfToken();
+  }
   return config;
 });
 
 api.interceptors.response.use(
   (res) => res,
   (error) => {
+    const message = error?.response?.data?.message;
+    if (
+      error?.response?.status === 403 &&
+      typeof message === "string" &&
+      message.startsWith("CSRF token")
+    ) {
+      resetCsrfTokenCache();
+    }
     if (
       error?.response?.status === 401 &&
-      !window.location.pathname.startsWith("/login")
+      !isPublicPage(window.location.pathname)
     ) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
       window.location.href = "/login";
     }
     return Promise.reject(error);

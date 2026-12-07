@@ -194,7 +194,11 @@ export default function MyLoans() {
     <>
       <PageHeader
         title="My Loans"
+<<<<<<< HEAD
         description="Track your requests. Bring your school ID when collecting equipment, and return items to the desk for a condition check."
+=======
+        description="Eligible requests are approved automatically. Pick up by the selected date; expired requests move to History. Generate a code here and present it with your school ID at the equipment desk."
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
         actions={
           <Link to="/catalog">
             <Button variant="secondary">
@@ -210,7 +214,7 @@ export default function MyLoans() {
         </div>
       )}
 
-      <div className="mb-4 flex gap-0">
+      <div className="mb-4 flex gap-2">
         {(
           [
             ["active", `Active (${active.length})`],
@@ -222,8 +226,8 @@ export default function MyLoans() {
             onClick={() => setTab(key)}
             className={`border px-4 py-2 text-sm font-semibold transition-colors ${
               tab === key
-                ? "border-primary-800 border-b-white bg-white text-primary-800"
-                : "border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-700"
+                ? "rounded-lg border-primary-800 bg-white text-primary-800 shadow-sm"
+                : "rounded-lg border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-700"
             }`}
           >
             {label}
@@ -236,7 +240,11 @@ export default function MyLoans() {
           title={
             tab === "active"
               ? "Active requests and loans"
+<<<<<<< HEAD
               : "Returned and rejected"
+=======
+              : "Returned, cancelled, rejected, and expired"
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
           }
         />
         {loading ? (

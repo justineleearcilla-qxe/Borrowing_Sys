@@ -31,7 +31,11 @@ const PRISMA_KNOWN: Record<string, { status: number; message: string }> = {
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   // Our own deliberately-raised errors: message is safe to show as-is.
-  if (err instanceof ApiError) return res.status(err.status).json({ message: err.message })
+  if (err instanceof ApiError) {
+    const body: { message: string; details?: unknown } = { message: err.message }
+    if (err.details !== undefined) body.details = err.details
+    return res.status(err.status).json(body)
+  }
 
   const e = (err ?? {}) as HttpLikeError
 

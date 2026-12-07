@@ -88,7 +88,7 @@ export default function AdminRequests() {
         <div
           role="group"
           aria-label="Filter requests by status"
-          className="flex max-w-full gap-1 overflow-x-auto border border-slate-200 bg-slate-100 p-1"
+          className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-100 p-1"
         >
           {[{ key: 'ALL', label: 'All' }, ...TABS].map((t) => (
             <button
@@ -96,9 +96,9 @@ export default function AdminRequests() {
               type="button"
               aria-pressed={status === t.key}
               onClick={() => setStatus(t.key)}
-              className={`shrink-0 whitespace-nowrap border px-3 py-2 text-sm font-semibold transition-colors ${
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 ${
                 status === t.key
-                  ? 'border-primary-800 bg-primary-800 text-white shadow-sm'
+                  ? 'border-primary-800 bg-primary-800 text-white shadow-sm hover:bg-primary-800 hover:text-white'
                   : 'border-transparent bg-transparent text-slate-600 hover:bg-white hover:text-primary-800'
               }`}
             >

@@ -71,19 +71,36 @@ migration. Keep the demo `seed` command out of the start command.
 | Variable | Value |
 |---|---|
 | `DATABASE_URL` | Connection string for this instance's separate PostgreSQL database |
-| `JWT_SECRET` | long random string |
+| `NODE_ENV` | `production` |
+| `JWT_SECRET` | unique random value of at least 32 characters |
 | `JWT_EXPIRES_IN` | e.g. `7d` |
+| `CSRF_SECRET` | unique random value of at least 32 characters |
 | `CLIENT_ORIGIN` | frontend URL, no trailing slash (set in step 5) |
 | `SCHOOL_EMAIL_DOMAIN` | school email domain the app checks |
+| `EMAIL_LINK_REGISTRATION_ENABLED` | `false` for default admin-approved signup; enable only if the optional email-link flow is intended |
+| `GOOGLE_CLIENT_ID` | OAuth web client ID used by the backend to verify Google ID tokens |
+| `GOOGLE_HOSTED_DOMAIN` | Expected Google Workspace domain claim (defaults to `SCHOOL_EMAIL_DOMAIN` without `@`) |
 | `LEGACY_SCHOOL_EMAIL_DOMAIN` | Optional legacy login suffix; leave blank to disable |
 | `LEGACY_SCHOOL_EMAIL_LOGIN_UNTIL` | Required with legacy suffix; ISO timestamp with timezone |
 | `UPLOAD_DIR` | Set to the mounted persistent-storage path if using a disk |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | only if the app sends emails |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | configure for email reminders and before enabling optional email-link registration; not required for default traditional signup |
 | `PORT` | do not set; Render sets it |
 
+For Gmail SMTP, use `smtp.gmail.com` on port `587`, the sender's full Gmail
+address for `SMTP_USER`, a Google App Password for `SMTP_PASS`, and a matching
+Gmail address in `MAIL_FROM`. Google requires 2-Step Verification before an
+App Password can be created; do not use the account's regular password. If
+App Passwords are disabled for the account, use an SMTP provider allowed by
+that account instead. Keep credentials only in the local ignored `backend/.env`
+or the backend service's private Render environment variables; never commit
+them. The registration recipient must still match `SCHOOL_EMAIL_DOMAIN`
+(default `@my.cspc.edu.ph`); Gmail is the delivery provider, not a way to
+register an arbitrary `@gmail.com` address.
+
 The two `LEGACY_*` variables must either both be blank or both be valid and
-configured together. Use a new strong `JWT_SECRET` for this instance. Do not
-add `SEED_ADMIN_PASSWORD` to the long-lived Render environment.
+configured together. Use unique random `JWT_SECRET` and `CSRF_SECRET` values
+of at least 32 characters for this instance. Do not add
+`SEED_ADMIN_PASSWORD` to the long-lived Render environment.
 
 ### Create the initial admin
 
@@ -130,6 +147,7 @@ Environment variable:
 | Variable | Value |
 |---|---|
 | `VITE_API_URL` | `https://YOUR-SECOND-BACKEND.onrender.com/api` |
+| `VITE_GOOGLE_CLIENT_ID` | Same public OAuth web client ID as backend `GOOGLE_CLIENT_ID` |
 
 Vite bakes this value in at build time. If you change it, redeploy the frontend.
 In the Static Site's Redirects/Rewrites settings, add a **Rewrite** from
@@ -143,11 +161,23 @@ second frontend origin, without a trailing slash (for example
 `https://your-second-site.onrender.com`). Save and wait for the backend
 redeploy. Do not change the original service's CORS setting.
 
+Production auth cookies use `SameSite=None; Secure` so credentialed requests
+can reach a backend on a separate Render origin. The frontend bootstraps a
+signed CSRF token from the API and sends it in a request header; the token
+cookie remains `HttpOnly`. Set a unique `CSRF_SECRET` in the backend service.
+Some browsers or privacy settings block third-party cookies even with these
+attributes. If login still fails in those browsers, use frontend and API
+custom domains under the same site, or place the API behind a same-origin
+proxy, rather than weakening CSRF checks.
+
 ## 6. Test the full app
 
 1. Open the second frontend and confirm its network requests use the second
-   backend URL.
+   backend URL. In browser network tools, confirm `GET /api/auth/csrf` succeeds
+   and returns a no-cache token; subsequent API mutations should carry
+   `X-CSRF-Token`.
 2. Refresh `/login`, `/dashboard`, and `/catalog` directly.
+<<<<<<< HEAD
 3. Log in using the newly provisioned admin, add an item using a default
    category, then test registration, login, item listing, and a
    borrow/reservation request.
@@ -156,6 +186,34 @@ redeploy. Do not change the original service's CORS setting.
 5. Check backend logs and a database-backed API action; `/api/health` alone is
    insufficient.
 6. Confirm the original site and its data remain unchanged.
+=======
+3. Log in using the newly provisioned admin and add an item using a default
+   category.
+4. Test the configured sign-in paths. With the default traditional flow,
+   register a school-domain borrower, approve the pending account as an admin,
+   then sign in with its EquipHub password. For Google sign-in, set the same
+   OAuth web client ID in backend `GOOGLE_CLIENT_ID` and frontend
+   `VITE_GOOGLE_CLIENT_ID`, then test with a verified account from the configured
+   Google Workspace domain. New matching Google accounts are created as active
+   `STUDENT` accounts; existing accounts must already be active. Email-link
+   registration is disabled by default; if intentionally enabled, configure
+   SMTP and verify the single-use 15-minute link flow.
+5. From a borrower account, submit a concern. As an admin, open the concern
+   queue, reply, and update its status; confirm the borrower receives the
+   corresponding in-app notifications. Check deploy logs to confirm the
+   committed concern-report migration applied before the API started.
+6. Submit an eligible loan request and a reservation; each should be approved
+   automatically when account-credit, blacklist, item-status, and date-window
+   checks pass. Verify that a conflicting or ineligible request is rejected.
+7. Generate a pickup code from the borrower account, then use the admin
+   check-out screen to verify it and confirm the in-person school-ID check.
+   Repeat for a return code and record the item's condition.
+8. Test image upload only after confirming persistent storage is configured or
+   accepting that uploads may be lost.
+9. Check backend logs and a database-backed API action; `/api/health` alone is
+   insufficient.
+10. Confirm the original site and its data remain unchanged.
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
 
 ## Common problems
 
@@ -163,7 +221,8 @@ redeploy. Do not change the original service's CORS setting.
 |---|---|
 | First request is slow | Check the selected plan's sleep behavior and service logs before assuming the app is broken. |
 | "No matching logs" for migrations | Look in Deploys > selected deployment > Build/Deploy Logs, not Application Logs. |
-| Login or API calls fail in the browser | Check CORS and URLs. `CLIENT_ORIGIN` must match the second frontend origin exactly; `VITE_API_URL` must be the second backend URL ending in `/api`. |
+| Login or API calls fail in the browser | Check CORS and URLs. `CLIENT_ORIGIN` must match the second frontend origin exactly; `VITE_API_URL` must be the second backend URL ending in `/api`; set `CSRF_SECRET`; check that browser privacy settings allow the cross-site auth cookies. |
+| Enabled email-link registration reports that verification is unavailable | Confirm `EMAIL_LINK_REGISTRATION_ENABLED=true` and configure valid `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` values on the backend, then redeploy it. Local development without SMTP prints the verification link in the backend console. |
 | Direct refresh returns 404 | Add/check the Static Site rewrite `/*` -> `/index.html`. |
 | Uploaded files disappear | The backend stores files on disk. Configure persistent storage and set `UPLOAD_DIR`, or use an object-storage service; an ephemeral filesystem loses uploads. |
 | Admin bootstrap refuses to run | Confirm the database URL targets the second instance and that no admin already exists. Do not bypass the guard by running the demo seed. |

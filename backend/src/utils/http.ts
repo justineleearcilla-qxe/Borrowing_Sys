@@ -1,9 +1,11 @@
 import { NextFunction, Request, RequestHandler, Response } from 'express'
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  public details?: unknown;
+  constructor(public status: number, message: string, details?: unknown) {
     super(message)
     this.name = 'ApiError'
+    this.details = details
   }
 }
 

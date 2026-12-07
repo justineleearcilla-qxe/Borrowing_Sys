@@ -3,7 +3,7 @@ import { ApiError } from '../utils/http'
 
 /**
  * Dependency-free fixed-window rate limiter, used to slow down credential
- * stuffing on /api/auth/login and /api/auth/register.
+ * stuffing and repeated email-verification requests on /api/auth routes.
  *
  * Deliberately NOT in-memory-map-forever: entries are dropped as soon as the
  * window rolls over, so memory stays bounded by the number of distinct
@@ -27,6 +27,7 @@ interface Bucket {
 }
 
 const store = new Map<string, Bucket>()
+let nextLimiterId = 0
 
 // Opportunistic sweep so an attacker rotating keys cannot grow the Map forever.
 let lastSweep = Date.now()
@@ -39,13 +40,14 @@ function sweep(now: number) {
 export function rateLimit(opts: Options) {
   const windowMs = opts.windowMs
   const max = opts.max
+  const limiterId = nextLimiterId++
   const keyFn = opts.keyFn ?? ((req: Request) => req.ip || req.socket.remoteAddress || 'unknown')
   const message = opts.message ?? 'Too many attempts. Please wait a few minutes and try again.'
 
   return function limiter(req: Request, res: Response, next: NextFunction) {
     const now = Date.now()
     sweep(now)
-    const key = keyFn(req)
+    const key = `${limiterId}:${keyFn(req)}`
     let bucket = store.get(key)
     if (!bucket || bucket.resetAt <= now) {
       bucket = { count: 0, resetAt: now + windowMs }

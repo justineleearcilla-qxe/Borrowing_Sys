@@ -75,8 +75,25 @@ enum NotificationType {
   WAITLIST_OFFER
   WAITLIST_CLAIMED
   WAITLIST_MISSED
+  CONCERN_REPLY
+  CONCERN_STATUS
 }
 
+enum SupportConcernCategory {
+  ACCOUNT
+  BORROWING
+  EQUIPMENT
+  OTHER
+}
+
+enum SupportConcernStatus {
+  NEW
+  IN_REVIEW
+  WAITING_ON_USER
+  RESOLVED
+}
+
+<<<<<<< HEAD
 model User {
   id            Int      @id @default(autoincrement())
   name          String
@@ -94,6 +111,44 @@ model User {
   reservationDecisions Reservation[] @relation("ReservationDecider")
   waitlistEntries WaitlistEntry[]
   notifications Notification[]
+=======
+enum DeskCodeAction {
+  CHECKOUT
+  RETURN
+}
+
+enum CreditPenaltyReason {
+  MISSED_PICKUP
+  OVERDUE_RETURN
+}
+
+model User {
+  id                   Int              @id @default(autoincrement())
+  name                 String
+  email                String           @unique
+  passwordHash         String?
+  googleSubject        String?          @unique
+  role                 Role             @default(STUDENT)
+  status               UserStatus       @default(ACTIVE)
+  department           String?
+  isBlacklisted        Boolean          @default(false)
+  penaltyPoints        Int              @default(0)
+  // When the password was last changed; all sessions issued before this are invalidated
+  passwordChangedAt    DateTime?
+  createdAt            DateTime         @default(now())
+  loans                Loan[]
+  decisions            Loan[]           @relation("DecidedBy")
+  reservations         Reservation[]
+  reservationDecisions Reservation[]    @relation("ReservationDecider")
+  waitlistEntries      WaitlistEntry[]
+  notifications        Notification[]
+  deskCodes            DeskCode[]       @relation("DeskCodeOwner")
+  processedDeskCodes   DeskCode[]       @relation("DeskCodeProcessor")
+  sessions             Session[]
+  creditPenalties      CreditPenalty[]
+  reportedConcerns     SupportConcern[] @relation("ConcernReporter")
+  supportMessages      SupportMessage[] @relation("ConcernMessageAuthor")
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
 
   @@index([role])
 }
@@ -153,7 +208,13 @@ model Loan {
   // Shared id across every Loan created by one multi-item cart checkout.
   // NULL for ordinary single-item requests. No FK - it only groups rows we
   // already own and never needs referential integrity of its own.
+<<<<<<< HEAD
   batchId        String?
+=======
+  batchId         String?
+  deskCodes       DeskCode[]
+  creditPenalties CreditPenalty[]
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
 
   @@index([status])
   @@index([userId])
@@ -236,3 +297,103 @@ model Notification {
 
   @@index([userId, readAt])
 }
+<<<<<<< HEAD
+=======
+
+model SupportConcern {
+  id        Int                    @id @default(autoincrement())
+  userId    Int
+  reporter  User                   @relation("ConcernReporter", fields: [userId], references: [id], onDelete: Cascade)
+  category  SupportConcernCategory
+  subject   String                 @db.VarChar(120)
+  status    SupportConcernStatus   @default(NEW)
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+  messages  SupportMessage[]
+
+  @@index([userId, updatedAt])
+  @@index([status, updatedAt])
+}
+
+model SupportMessage {
+  id        Int            @id @default(autoincrement())
+  concernId Int
+  concern   SupportConcern @relation(fields: [concernId], references: [id], onDelete: Cascade)
+  authorId  Int
+  author    User           @relation("ConcernMessageAuthor", fields: [authorId], references: [id])
+  body      String         @db.VarChar(5000)
+  createdAt DateTime       @default(now())
+
+  @@index([concernId, createdAt])
+}
+
+model DeskCode {
+  id                  Int            @id @default(autoincrement())
+  userId              Int
+  user                User           @relation("DeskCodeOwner", fields: [userId], references: [id], onDelete: Cascade)
+  loanId              Int?
+  loan                Loan?          @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  reservationId       Int?
+  reservation         Reservation?   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  action              DeskCodeAction
+  codeHash            String
+  expiresAt           DateTime
+  usedAt              DateTime?
+  revokedAt           DateTime?
+  processedById       Int?
+  processedBy         User?          @relation("DeskCodeProcessor", fields: [processedById], references: [id], onDelete: SetNull)
+  identityVerifiedAt  DateTime?
+  conditionVerifiedAt DateTime?
+  createdAt           DateTime       @default(now())
+
+  @@index([loanId, action, expiresAt])
+  @@index([reservationId, action, expiresAt])
+  @@index([userId, action, expiresAt])
+  @@index([codeHash])
+}
+
+model Session {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String
+  accessJti  String?
+  expiresAt  DateTime
+  lastUsedAt DateTime  @default(now())
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id         Int       @id @default(autoincrement())
+  email      String
+  name       String?
+  department String?
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
+  @@map("EmailSignInToken")
+}
+
+model CreditPenalty {
+  id        Int                 @id @default(autoincrement())
+  userId    Int
+  user      User                @relation(fields: [userId], references: [id])
+  loanId    Int
+  loan      Loan                @relation(fields: [loanId], references: [id])
+  reason    CreditPenaltyReason
+  points    Int
+  createdAt DateTime            @default(now())
+
+  @@unique([loanId, reason])
+  @@index([userId, createdAt])
+}
+>>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
