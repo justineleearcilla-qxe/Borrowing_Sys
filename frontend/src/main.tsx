@@ -2,8 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
-// After index.css: dark-mode overrides win on specificity, not load order,
-// but keeping the order explicit makes the layering obvious.
+// Load dark-theme overrides after the shared component styles.
 import './theme.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

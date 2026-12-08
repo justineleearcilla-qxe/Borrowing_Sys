@@ -195,7 +195,7 @@ export default function Catalog() {
         </aside>
 
         <div>
-          <Card className="mb-4 p-4 lg:sticky lg:top-4">
+          <Card className="mb-4 p-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <Input

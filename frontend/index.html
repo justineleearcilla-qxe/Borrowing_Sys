@@ -1,34 +1,23 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Browse CSPC equipment with EquipHub. Submit borrowing and reservation requests online, and track their status in one convenient place."
+      content="Official online equipment borrowing and reservation portal for Camarines Sur Polytechnic Colleges (CSPC). Browse available campus equipment, track reservations, and manage loans."
     />
+    <meta
+      property="og:title"
+      content="EquipHub | CSPC Equipment Borrowing System"
+    />
+    <meta
+      property="og:description"
+      content="Official online equipment borrowing and reservation portal for Camarines Sur Polytechnic Colleges (CSPC). Browse available campus equipment, track reservations, and manage loans."
+    />
+    <meta property="og:type" content="website" />
     <link rel="icon" type="image/png" href="/cspc-logo.png" />
-    <title>EquipHub - College Equipment Borrowing System</title>
-    <script>
-      /*
-       * Applied before the first paint so a dark-mode user never sees a
-       * flash of the light theme while React boots. Keeps in sync with
-       * src/lib/theme.ts (localStorage key: "theme").
-       */
-      (function () {
-        try {
-          var stored = localStorage.getItem("theme");
-          var prefersDark =
-            window.matchMedia &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches;
-          if (stored === "dark" || (stored !== "light" && prefersDark)) {
-            document.documentElement.setAttribute("data-theme", "dark");
-          }
-        } catch (e) {
-          /* storage unavailable - stay on the light default */
-        }
-      })();
-    </script>
+    <title>EquipHub | CSPC Equipment Borrowing System</title>
   </head>
   <body>
     <div id="root"></div>

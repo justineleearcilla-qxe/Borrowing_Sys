@@ -67,7 +67,7 @@ export default function Login() {
         <div className="mb-6 text-center">
           <img
             src="/cspc-logo.png"
-            alt="Camarines Sur Polytechnic Colleges seal"
+            alt="CSPC Seal"
             className="mx-auto mb-3 h-20 w-20 object-contain"
             width="80"
             height="80"
@@ -136,19 +136,19 @@ export default function Login() {
         </div>
         {googleClientId ? (
           <div
-            className={`flex justify-center bg-transparent p-0 shadow-none${busy ? " pointer-events-none opacity-60" : ""}`}
+            className={`mx-auto rounded-full${busy ? " pointer-events-none opacity-60" : ""}`}
             aria-busy={busy}
-            style={{ filter: "drop-shadow(0 2px 6px rgba(0, 0, 0, 0.3))" }}
+            style={{ width: googleButtonWidth }}
           >
             <GoogleOAuthProvider clientId={googleClientId}>
               <GoogleLogin
                 onSuccess={(response) => onGoogleSuccess(response.credential)}
                 onError={() => setError("Google sign-in was cancelled or failed. Please try again.")}
-                text="continue_with"
-                theme="outline"
+                text="signin_with"
+                theme="filled_black"
                 size="large"
-                shape="rectangular"
-                width={googleButtonWidth}
+                shape="pill"
+                width={Math.max(200, googleButtonWidth - 20)}
               />
             </GoogleOAuthProvider>
           </div>

@@ -193,7 +193,7 @@ export default function AdminInventory() {
         title="Inventory Management"
         description="Add, edit and retire equipment, review borrowing history, and monitor stock."
         actions={
-          <Button onClick={openCreate}>
+          <Button variant="secondary" onClick={openCreate}>
             <Icon name="plus" className="h-4 w-4" />
             Add item
           </Button>

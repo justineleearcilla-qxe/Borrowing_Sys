@@ -6,7 +6,6 @@ import { useCart } from "../context/CartContext";
 import type { AppNotification } from "../types";
 import { formatDateTime } from "../lib/format";
 import { Icon } from "./Icon";
-import { ThemeToggle } from "./ThemeToggle";
 import { Badge } from "./ui";
 
 const mainNav = [
@@ -305,7 +304,7 @@ export default function Layout() {
           <div className="flex min-w-0 items-center gap-2.5">
             <img
               src="/cspc-logo.png"
-              alt="Camarines Sur Polytechnic Colleges seal"
+              alt="CSPC Seal"
               className="brand-seal h-10 w-10 shrink-0 object-contain"
               width="40"
               height="40"
@@ -326,7 +325,6 @@ export default function Layout() {
               onRefresh={refreshNotifications}
               variant="sidebar"
             />
-            <ThemeToggle variant="sidebar" />
           </div>
         </div>
         <NavItems />
@@ -352,7 +350,6 @@ export default function Layout() {
                 CSPC Equipment Borrowing
               </span>
               <div className="flex items-center gap-2">
-                <ThemeToggle variant="sidebar" />
                 <button
                   className="text-slate-300 hover:text-white"
                   onClick={() => setOpen(false)}
@@ -393,7 +390,6 @@ export default function Layout() {
             onRefresh={refreshNotifications}
             variant="header"
           />
-          <ThemeToggle />
         </div>
       </header>
 

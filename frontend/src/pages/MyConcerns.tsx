@@ -126,6 +126,7 @@ export default function MyConcerns() {
             </Button>
           ) : (
             <Button
+              variant="secondary"
               onClick={() => {
                 setReportError("");
                 setReportOpen(true);
@@ -246,6 +247,7 @@ export default function MyConcerns() {
         open={reportOpen}
         onClose={() => setReportOpen(false)}
         title="Report a concern"
+        showCloseButton={false}
         footer={
           <>
             <Button

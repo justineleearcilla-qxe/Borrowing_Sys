@@ -3,8 +3,8 @@
  * ---------------------------------------------------------------------------
  * The UI is built from raw Tailwind utilities ("text-slate-500", "bg-white/60")
  * spread across ~15 pages and components. Rather than thread a `dark:` variant
- * through every one of them, the app flips a single `data-theme="dark"` flag on
- * <html> and this stylesheet re-points the specific utilities and component
+ * through every one of them, the app sets `data-theme="dark"` on <html> and
+ * this stylesheet re-points the specific utilities and component
  * classes the design actually uses.
  *
  * Rules here are unlayered and always prefixed with `[data-theme='dark']`, so
@@ -134,6 +134,10 @@
 
 [data-theme="dark"] .bg-slate-50 {
   background-color: #0b1120;
+}
+
+[data-theme="dark"] .bg-red-50\/50 {
+  background-color: rgba(127, 29, 29, 0.18);
 }
 
 [data-theme="dark"] .bg-slate-100 {

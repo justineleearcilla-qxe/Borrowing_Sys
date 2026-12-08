@@ -54,7 +54,7 @@ export default function Register() {
         <div className="mb-6 text-center">
           <img
             src="/cspc-logo.png"
-            alt="Camarines Sur Polytechnic Colleges seal"
+            alt="CSPC Seal"
             className="mx-auto mb-3 h-16 w-16 object-contain"
             width="64"
             height="64"
