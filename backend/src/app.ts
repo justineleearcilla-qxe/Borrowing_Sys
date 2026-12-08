@@ -16,6 +16,7 @@ import reservationRoutes from './routes/reservations'
 import waitlistRoutes from './routes/waitlist'
 import notificationRoutes from './routes/notifications'
 import concernRoutes from './routes/concerns'
+import deskCodeRoutes from './routes/deskCodes'
 import creditRoutes from './routes/credits'
 import dashboardRoutes from './routes/dashboard'
 import reportRoutes from './routes/reports'
@@ -46,6 +47,7 @@ export function createApp() {
   app.use('/api/waitlist', waitlistRoutes)
   app.use('/api/notifications', notificationRoutes)
   app.use('/api/concerns', concernRoutes)
+  app.use('/api/desk-codes', deskCodeRoutes)
   app.use('/api/credits', creditRoutes)
   app.use('/api/dashboard', dashboardRoutes)
   app.use('/api/reports', reportRoutes)

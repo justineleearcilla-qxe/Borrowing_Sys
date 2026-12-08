@@ -139,7 +139,7 @@ async function requestList(
 }
 
 test(
-  "registration, automatic approvals, and one-time desk codes",
+  "registration, loan approval, and desk-code workflows",
   { timeout: 45_000 },
   async () => {
     await new Promise<void>((resolve, reject) => {
@@ -532,9 +532,17 @@ test(
       },
     );
     assert.equal(reservationResponse.status, 201);
-    assert.equal(reservationResponse.data.status, "APPROVED");
+    assert.equal(reservationResponse.data.status, "PENDING");
     const reservationId = reservationResponse.data.id as number;
     reservationIds.push(reservationId);
+    const approvedReservation = await request(
+      "PATCH",
+      `/reservations/${reservationId}/decide`,
+      adminToken,
+      { action: "approve" },
+    );
+    assert.equal(approvedReservation.status, 200);
+    assert.equal(approvedReservation.data.status, "APPROVED");
 
     const cancellableReservationResponse = await request(
       "POST",
@@ -553,12 +561,6 @@ test(
     const cancellableReservationId =
       cancellableReservationResponse.data.id as number;
     reservationIds.push(cancellableReservationId);
-    const cancellableReservationCode = await request(
-      "POST",
-      `/desk-codes/reservations/${cancellableReservationId}/checkout`,
-      borrowerToken,
-    );
-    assert.equal(cancellableReservationCode.status, 201);
     const reservationCancellation = await request(
       "PATCH",
       `/reservations/${cancellableReservationId}/cancel`,
@@ -566,13 +568,6 @@ test(
     );
     assert.equal(reservationCancellation.status, 200);
     assert.equal(reservationCancellation.data.status, "CANCELLED");
-    const revokedReservationCode = await prisma.deskCode.findFirstOrThrow({
-      where: {
-        reservationId: cancellableReservationId,
-        action: "CHECKOUT",
-      },
-    });
-    assert.ok(revokedReservationCode.revokedAt);
 
     const loanCodeResponse = await request(
       "POST",
@@ -722,7 +717,7 @@ test(
       borrowerToken,
     );
     assert.equal(claim.status, 201);
-    assert.equal(claim.data.status, "APPROVED");
+    assert.equal(claim.data.status, "PENDING");
     reservationIds.push(claim.data.id as number);
 
     const sameDayLoan = await prisma.loan.create({

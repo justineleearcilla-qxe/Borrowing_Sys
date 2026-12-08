@@ -347,20 +347,8 @@ function StudentView({ data }: { data: StudentDashboard }) {
           <CardHeader title="Due Soon" />
           <LoanRows loans={data.dueSoon} />
         </Card>
-<<<<<<< HEAD
-        <Card>
-          <CardHeader
-            title="Recent Requests"
-            actions={
-              <Link to="/catalog">
-                <Button size="sm">Browse equipment</Button>
-              </Link>
-            }
-          />
-=======
         <Card overflow="hidden">
           <CardHeader title="Recent Requests" />
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
           <LoanRows loans={data.recent} />
         </Card>
       </div>
@@ -449,19 +437,6 @@ function AdminView({ data }: { data: AdminDashboard }) {
                 ))}
               </div>
             )}
-          </Card>
-          <Card>
-            <CardHeader
-              title="Pending Reservations"
-              actions={
-                <Link to="/admin/reservations">
-                  <Button variant="secondary" size="sm">
-                    View reservations
-                  </Button>
-                </Link>
-              }
-            />
-            <ReservationRows reservations={data.pendingReservations} />
           </Card>
         </div>
         <div className="space-y-6">

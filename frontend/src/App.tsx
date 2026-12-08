@@ -71,12 +71,9 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route path="dashboard" element={<Dashboard />} />
                 <Route path="my-loans" element={<MyLoans />} />
-<<<<<<< HEAD
                 <Route path="my-reservations" element={<MyReservations />} />
-=======
                 <Route path="my-concerns" element={<MyConcerns />} />
                 <Route path="my-concerns/:id" element={<MyConcerns />} />
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
                 <Route path="cart" element={<Cart />} />
                 <Route path="credits" element={<Credits />} />
                 <Route element={<RequireAdmin />}>
@@ -85,12 +82,12 @@ export default function App() {
                   <Route path="admin/concerns/:id" element={<AdminConcerns />} />
                   <Route path="admin/users" element={<AdminUsers />} />
                   <Route path="admin/inventory" element={<AdminInventory />} />
-                  <Route path="admin/scan" element={<AdminCheckoutDesk />} />
-                  <Route path="admin/reports" element={<AdminReports />} />
                   <Route
                     path="admin/reservations"
                     element={<AdminReservations />}
                   />
+                  <Route path="admin/scan" element={<AdminCheckoutDesk />} />
+                  <Route path="admin/reports" element={<AdminReports />} />
                 </Route>
               </Route>
             </Route>

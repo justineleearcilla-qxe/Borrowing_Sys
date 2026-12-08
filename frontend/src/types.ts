@@ -32,6 +32,11 @@ export interface User {
   overdueLoanCount?: number
 }
 
+export interface IssuedDeskCode {
+  code: string
+  expiresAt: string
+}
+
 export interface Category {
   id: number
   name: string

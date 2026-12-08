@@ -21,11 +21,8 @@ const mainNav = [
 const adminNav = [
   { to: "/admin/scan", label: "Check-out / Return", icon: "clipboard" },
   { to: "/admin/requests", label: "Requests", icon: "inbox" },
-<<<<<<< HEAD
-  { to: "/admin/reservations", label: "Reservations", icon: "calendar" },
-=======
   { to: "/admin/concerns", label: "Concern Reports", icon: "inbox" },
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
+  { to: "/admin/reservations", label: "Reservations", icon: "calendar" },
   { to: "/admin/inventory", label: "Inventory", icon: "layers" },
   { to: "/admin/reports", label: "Reports", icon: "chart" },
   { to: "/admin/users", label: "Users", icon: "home" },
@@ -323,7 +320,7 @@ export default function Layout() {
             </div>
           </div>
           <div className="flex items-center gap-1">
-            {user?.role !== "ADMIN" && <CartButton variant="sidebar" />}
+            {user && user.role !== "ADMIN" && <CartButton variant="sidebar" />}
             <NotificationBell
               items={notifications}
               onRefresh={refreshNotifications}
@@ -373,12 +370,11 @@ export default function Layout() {
 
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/70 bg-white/60 px-4 py-3 shadow-sm backdrop-blur-xl lg:hidden">
         <button
-          className="btn btn-secondary btn-sm"
+          className="flex h-10 w-10 items-center justify-center text-primary-800 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-800"
           onClick={() => setOpen(true)}
           aria-label="Open menu"
         >
-          <Icon name="menu" className="h-4 w-4" />
-          Menu
+          <Icon name="menu" className="h-6 w-6" />
         </button>
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1.5 text-xs font-bold text-primary-800">
@@ -391,7 +387,7 @@ export default function Layout() {
             />
             CSPC
           </span>
-          {user?.role !== "ADMIN" && <CartButton variant="header" />}
+          {user && user.role !== "ADMIN" && <CartButton variant="header" />}
           <NotificationBell
             items={notifications}
             onRefresh={refreshNotifications}

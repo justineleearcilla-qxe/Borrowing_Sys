@@ -233,20 +233,6 @@ router.post(
 
     const verification = await prisma.emailVerificationToken.create({
       data: {
-<<<<<<< HEAD
-        name: displayName,
-        email: normalizedEmail,
-        passwordHash,
-        role: "STUDENT",
-        status: "PENDING",
-        department: departmentName,
-      },
-    });
-
-    res.status(201).json({
-      message: "Registration submitted. An administrator must approve your account before you can sign in.",
-      user: sanitizeUser(user),
-=======
         email,
         name,
         department: department ?? null,
@@ -281,7 +267,6 @@ router.post(
 
     res.status(202).json({
       message: responseMessage,
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
     });
   }),
 );

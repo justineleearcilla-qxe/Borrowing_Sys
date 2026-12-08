@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/src/index.js",
     "typecheck": "tsc --noEmit",
+    "test:workflows": "tsc --noEmit -p test/tsconfig.json && tsx --test test/workflows.integration.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev --name init",
     "prisma:deploy": "prisma migrate deploy",
@@ -17,6 +18,18 @@
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
+  },
+  "overrides": {
+    "archiver-utils": {
+      "glob": "^14.0.6"
+    },
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    }
+  },
+  "engines": {
+    "node": ">=22 <23"
   },
   "dependencies": {
     "@prisma/client": "^5.19.1",
@@ -32,10 +45,10 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
-    "node-cron": "^3.0.3",
-    "nodemailer": "^6.9.14",
+    "node-cron": "^4.6.0",
+    "nodemailer": "^10.6.4",
     "pdfkit": "^0.15.0",
-    "zod": "^3.23.8",
+    "zod": "^4.6.7",
     "zxcvbn": "^4.4.0"
   },
   "devDependencies": {

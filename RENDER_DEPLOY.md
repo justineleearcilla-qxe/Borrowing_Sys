@@ -25,7 +25,9 @@ choosing a plan; this guide does not assume a particular provider or free tier.
 ## 0. Check the project first
 
 - The backend scripts are `prisma:generate`, `prisma:deploy`, `build`,
-  `start`, `seed`, `seed:admin`, and `seed:catalog`.
+  `start`, `seed`, `seed:admin`, `seed:catalog`, and `test:workflows`.
+- The backend requires Node.js 22; its `engines` declaration selects Node 22
+  for Render's native Node runtime. The Docker image also uses Node 22.
 - The backend listens on Render's `PORT`; do not set `PORT` manually.
 - CORS reads `CLIENT_ORIGIN`; set it to the second frontend's exact origin.
 - The frontend reads `VITE_API_URL` at build time.
@@ -57,6 +59,7 @@ Render Dashboard > New > Web Service > connect the GitHub repo.
 | Setting | Value |
 |---|---|
 | Runtime | Node |
+| Node Version | 22 (selected by `backend/package.json` `engines`) |
 | Root Directory | `backend` |
 | Branch | `second-deployment` |
 | Build Command | `npm ci --include=dev && npm run prisma:generate && npm run build` |
@@ -177,16 +180,6 @@ proxy, rather than weakening CSRF checks.
    and returns a no-cache token; subsequent API mutations should carry
    `X-CSRF-Token`.
 2. Refresh `/login`, `/dashboard`, and `/catalog` directly.
-<<<<<<< HEAD
-3. Log in using the newly provisioned admin, add an item using a default
-   category, then test registration, login, item listing, and a
-   borrow/reservation request.
-4. Test image upload only after confirming persistent storage is configured or
-   accepting that uploads may be lost.
-5. Check backend logs and a database-backed API action; `/api/health` alone is
-   insufficient.
-6. Confirm the original site and its data remain unchanged.
-=======
 3. Log in using the newly provisioned admin and add an item using a default
    category.
 4. Test the configured sign-in paths. With the default traditional flow,
@@ -202,9 +195,9 @@ proxy, rather than weakening CSRF checks.
    queue, reply, and update its status; confirm the borrower receives the
    corresponding in-app notifications. Check deploy logs to confirm the
    committed concern-report migration applied before the API started.
-6. Submit an eligible loan request and a reservation; each should be approved
-   automatically when account-credit, blacklist, item-status, and date-window
-   checks pass. Verify that a conflicting or ineligible request is rejected.
+6. Submit an eligible loan request and confirm it is approved automatically.
+   Submit a reservation and confirm it remains pending until approved by an
+   administrator. Verify that a conflicting or ineligible request is rejected.
 7. Generate a pickup code from the borrower account, then use the admin
    check-out screen to verify it and confirm the in-person school-ID check.
    Repeat for a return code and record the item's condition.
@@ -213,7 +206,6 @@ proxy, rather than weakening CSRF checks.
 9. Check backend logs and a database-backed API action; `/api/health` alone is
    insufficient.
 10. Confirm the original site and its data remain unchanged.
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
 
 ## Common problems
 

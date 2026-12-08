@@ -42,8 +42,8 @@ enum RequestStatus {
 }
 
 // Lifecycle of an equipment reservation:
-//   PENDING   -> borrower submitted, waiting for a decision
-//   APPROVED  -> staff accepted it, slot is held for the pickup date
+//   PENDING   -> legacy/manual review; eligible new reservations are approved immediately
+//   APPROVED  -> eligible reservation accepted, slot is held for the pickup date
 //   REJECTED  -> staff declined it (or it failed conflict re-check on approve)
 //   CANCELLED -> borrower withdrew their own pending request
 //   EXPIRED   -> pending for 3 days without a decision, or not picked up within the grace period
@@ -60,7 +60,7 @@ enum ReservationStatus {
 // Lifecycle of a waitlist entry:
 //   WAITING   -> queued in FIFO order (createdAt, id tiebreak) for its window
 //   OFFERED   -> a slot opened up; the entry HOLDS its window for 24 hours
-//   CLAIMED   -> the offer was converted into a PENDING reservation
+//   CLAIMED   -> the offer was converted into an APPROVED reservation
 //   CANCELLED -> the user left the queue (or left before claiming)
 //   EXPIRED   -> the 24h offer lapsed (or the wanted dates passed unclaimed)
 enum WaitlistStatus {
@@ -93,25 +93,6 @@ enum SupportConcernStatus {
   RESOLVED
 }
 
-<<<<<<< HEAD
-model User {
-  id            Int      @id @default(autoincrement())
-  name          String
-  email         String   @unique
-  passwordHash  String
-  role          Role     @default(STUDENT)
-  status        UserStatus @default(ACTIVE)
-  department    String?
-  isBlacklisted Boolean  @default(false)
-  penaltyPoints Int      @default(0)
-  createdAt     DateTime @default(now())
-  loans         Loan[]
-  decisions     Loan[]   @relation("DecidedBy")
-  reservations  Reservation[]
-  reservationDecisions Reservation[] @relation("ReservationDecider")
-  waitlistEntries WaitlistEntry[]
-  notifications Notification[]
-=======
 enum DeskCodeAction {
   CHECKOUT
   RETURN
@@ -148,7 +129,6 @@ model User {
   creditPenalties      CreditPenalty[]
   reportedConcerns     SupportConcern[] @relation("ConcernReporter")
   supportMessages      SupportMessage[] @relation("ConcernMessageAuthor")
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
 
   @@index([role])
 }
@@ -163,20 +143,20 @@ model Category {
 }
 
 model Item {
-  id                Int           @id @default(autoincrement())
-  code              String        @unique
+  id                Int             @id @default(autoincrement())
+  code              String          @unique
   name              String
   description       String?
   categoryId        Int
-  category          Category      @relation(fields: [categoryId], references: [id])
+  category          Category        @relation(fields: [categoryId], references: [id])
   totalQuantity     Int
   availableQuantity Int
-  lowStockThreshold Int           @default(1)
-  condition         ItemCondition @default(GOOD)
-  status            ItemStatus    @default(AVAILABLE)
+  lowStockThreshold Int             @default(1)
+  condition         ItemCondition   @default(GOOD)
+  status            ItemStatus      @default(AVAILABLE)
   department        String?
   imageUrl          String?
-  createdAt         DateTime      @default(now())
+  createdAt         DateTime        @default(now())
   loans             Loan[]
   reservations      Reservation[]
   waitlistEntries   WaitlistEntry[]
@@ -208,13 +188,9 @@ model Loan {
   // Shared id across every Loan created by one multi-item cart checkout.
   // NULL for ordinary single-item requests. No FK - it only groups rows we
   // already own and never needs referential integrity of its own.
-<<<<<<< HEAD
-  batchId        String?
-=======
   batchId         String?
   deskCodes       DeskCode[]
   creditPenalties CreditPenalty[]
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
 
   @@index([status])
   @@index([userId])
@@ -246,6 +222,7 @@ model Reservation {
   pickedUpAt      DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
+  deskCodes       DeskCode[]
 
   @@index([status])
   @@index([userId])
@@ -297,8 +274,6 @@ model Notification {
 
   @@index([userId, readAt])
 }
-<<<<<<< HEAD
-=======
 
 model SupportConcern {
   id        Int                    @id @default(autoincrement())
@@ -396,4 +371,3 @@ model CreditPenalty {
   @@unique([loanId, reason])
   @@index([userId, createdAt])
 }
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)

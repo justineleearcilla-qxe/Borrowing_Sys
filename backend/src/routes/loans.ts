@@ -1,12 +1,10 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
-import { Prisma, RequestStatus } from "@prisma/client";
+import { DeskCodeAction, Prisma, RequestStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireAdmin } from "../middleware/auth";
+import { deskCodeVerificationLimiter } from "../middleware/deskCodeRateLimit";
 import { runMaintenanceSweep } from "../services/cron";
-<<<<<<< HEAD
-import { assertBorrowable } from "../services/credits";
-=======
 import {
   applyCreditPenalty,
   assertBorrowable,
@@ -14,7 +12,6 @@ import {
 } from "../services/credits";
 import { consumeDeskCode } from "../services/deskCode";
 import { schoolDateCutoff } from "../services/cron";
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
 import {
   assertSlotFree,
   lockItemForHold,
@@ -80,17 +77,23 @@ router.post(
           purpose: cleanPurpose,
           dateNeeded: needed,
           returnDate: ret,
+          status: "APPROVED",
         },
         include: { item: { include: { category: true } } },
       });
     });
+    await sendMail(
+      user.email,
+      "Your equipment request was automatically approved",
+      `Dear ${user.name},\n\nYour request for "${loan.item.name}" x${loan.quantity} has been approved based on account eligibility and availability. At pickup, generate a one-time code from My Loans and present your school ID to the equipment desk.\n\nEquipment Desk`,
+    );
     res.status(201).json(loan);
   }),
 );
 
 // ---------------------------------------------------------------------------
 // BATCH - one cart checkout: many items, one shared purpose + window.
-// Creates one PENDING Loan per item, stitched together by a shared batchId so
+// Creates one APPROVED Loan per item, stitched together by a shared batchId so
 // the group can be recognised later. All-or-nothing: if any line fails
 // validation the whole submission is rejected and nothing is written.
 // ---------------------------------------------------------------------------
@@ -164,6 +167,7 @@ router.post(
               dateNeeded: needed,
               returnDate: ret,
               batchId,
+              status: "APPROVED",
             },
             include: { item: { include: { category: true } } },
           }),
@@ -172,6 +176,11 @@ router.post(
       return created;
     });
 
+    await sendMail(
+      user.email,
+      "Your equipment requests were automatically approved",
+      `Dear ${user.name},\n\nYour ${loans.length} equipment request(s) were approved based on account eligibility and availability:\n${loans.map((loan) => `- ${loan.item.name} x${loan.quantity}`).join("\n")}\n\nAt pickup, generate a one-time code for each request from My Loans and present your school ID to the equipment desk.\n\nEquipment Desk`,
+    );
     res.status(201).json({ batchId, count: loans.length, loans });
   }),
 );
@@ -264,9 +273,9 @@ router.delete(
       const current = await tx.loan.findUnique({ where: { id } });
       if (!current || current.userId !== req.user!.id)
         throw new ApiError(404, "Request not found");
-      if (current.status !== "PENDING")
-        throw new ApiError(409, "Only pending requests can be cancelled");
-      return tx.loan.update({
+      if (current.status !== "PENDING" && current.status !== "APPROVED")
+        throw new ApiError(409, "Only uncollected requests can be cancelled");
+      const updated = await tx.loan.update({
         where: { id },
         data: {
           status: "REJECTED",
@@ -274,6 +283,16 @@ router.delete(
         },
         include: { item: { include: { category: true } } },
       });
+      await tx.deskCode.updateMany({
+        where: {
+          loanId: id,
+          action: DeskCodeAction.CHECKOUT,
+          usedAt: null,
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      });
+      return updated;
     });
     await releaseSlot(loan.itemId);
     res.json(updated);
@@ -394,15 +413,32 @@ router.patch(
   "/:id/checkout",
   requireAuth,
   requireAdmin,
+  deskCodeVerificationLimiter,
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
+    const { code, identityConfirmed } = (req.body ?? {}) as Record<string, unknown>;
     const loan = await prisma.loan.findUnique({ where: { id } });
     if (!loan) throw new ApiError(404, "Request not found");
     if (loan.status !== "APPROVED")
       throw new ApiError(409, "Only approved requests can be checked out");
+    if (identityConfirmed !== true) {
+      throw new ApiError(400, "Confirm that the borrower's school ID matches the request");
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       await lockItemForHold(tx, loan.itemId);
+      const current = await tx.loan.findUnique({ where: { id } });
+      if (!current) throw new ApiError(404, "Request not found");
+      if (current.status !== "APPROVED")
+        throw new ApiError(409, "Only approved requests can be checked out");
+      await consumeDeskCode(tx, {
+        userId: current.userId,
+        processedById: req.user!.id,
+        action: DeskCodeAction.CHECKOUT,
+        target: { loanId: id },
+        code,
+        identityConfirmed,
+      });
       const claimed = await tx.loan.updateMany({
         where: { id, status: "APPROVED" },
         data: { status: "BORROWED", borrowedAt: new Date() },
@@ -429,26 +465,34 @@ router.patch(
   "/:id/return",
   requireAuth,
   requireAdmin,
+  deskCodeVerificationLimiter,
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
-    const { outcome, note } = (req.body ?? {}) as Record<string, unknown>;
-    const isAdmin = req.user!.role === "ADMIN";
-    const finalOutcome =
-      isAdmin && (outcome === "DAMAGED" || outcome === "LOST") ? outcome : "OK";
-    // Non-admins can never set a negative outcome (forced to "OK" above), but
-    // the note they write still needs the same length cap as everyone else's.
+    const { code, outcome, note, identityConfirmed, conditionConfirmed } =
+      (req.body ?? {}) as Record<string, unknown>;
+    let finalOutcome: "OK" | "DAMAGED" | "LOST" = "OK";
+    if (outcome !== undefined) {
+      if (outcome !== "OK" && outcome !== "DAMAGED" && outcome !== "LOST") {
+        throw new ApiError(400, 'Outcome must be "OK", "DAMAGED", or "LOST"');
+      }
+      finalOutcome = outcome;
+    }
     const cleanNote =
       note === undefined || note === null || note === ""
         ? null
         : reqStr(note, "Note", { min: 1, max: 300 });
+    if (identityConfirmed !== true) {
+      throw new ApiError(400, "Confirm that the borrower's school ID matches the loan");
+    }
+    if (conditionConfirmed !== true) {
+      throw new ApiError(400, "Confirm that the returned equipment and its condition were checked");
+    }
 
     const loan = await prisma.loan.findUnique({
       where: { id },
       include: { item: true },
     });
     if (!loan) throw new ApiError(404, "Loan not found");
-    if (!isAdmin && loan.userId !== req.user!.id)
-      throw new ApiError(404, "Loan not found");
     if (loan.status !== "BORROWED" && loan.status !== "OVERDUE") {
       throw new ApiError(409, "Only borrowed or overdue loans can be returned");
     }
@@ -457,10 +501,17 @@ router.patch(
       await lockItemForHold(tx, loan.itemId);
       const current = await tx.loan.findUnique({ where: { id } });
       if (!current) throw new ApiError(404, "Loan not found");
-      if (!isAdmin && current.userId !== req.user!.id)
-        throw new ApiError(404, "Loan not found");
       if (current.status !== "BORROWED" && current.status !== "OVERDUE")
         throw new ApiError(409, "Only borrowed or overdue loans can be returned");
+      await consumeDeskCode(tx, {
+        userId: current.userId,
+        processedById: req.user!.id,
+        action: DeskCodeAction.RETURN,
+        target: { loanId: id },
+        code,
+        identityConfirmed,
+        conditionConfirmed,
+      });
 
       const returnedAt = new Date();
       const lateReturn =

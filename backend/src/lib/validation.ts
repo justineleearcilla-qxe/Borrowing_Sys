@@ -216,7 +216,7 @@ export function validateBody(schema: z.ZodSchema) {
  * Validation middleware for path parameters (e.g. /api/loans/:id).
  * Validates `req.params` against a Zod schema.
  */
-export function validateParams(schema: z.ZodSchema) {
+export function validateParams<T extends Request['params']>(schema: z.ZodType<T>) {
   return (req: Request, res: Response, next: NextFunction): void => {
     try {
       req.params = schema.parse(req.params);

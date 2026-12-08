@@ -67,7 +67,7 @@ export default function Register() {
         {successMessage ? (
           <div className="card space-y-4 p-6">
             <Alert tone="success">
-              Your account is active. You can now sign in.
+              {successMessage}
             </Alert>
             <Link
               to="/login"
@@ -117,14 +117,100 @@ export default function Register() {
               <option value="College of Arts and Science (CAS)">
                 College of Arts and Science (CAS)
               </option>
+              <option value="College of Technological and Developmental Education (CTDE)">
+                College of Technological and Developmental Education (CTDE)
+              </option>
             </Select>
           </Field>
-          <p className="text-xs leading-relaxed text-slate-500">
-            Your name, school email, college, and requests are used to manage
-            your account and equipment borrowing. Your password is stored as a
-            one-way hash, not as readable text. Authorized administrators can
-            view your account and request details to manage the service.
+          <Field label="Password">
+            <Input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Create a strong password"
+              autoComplete="new-password"
+              minLength={8}
+              maxLength={128}
+              required
+            />
+          </Field>
+          <Field label="Confirm password">
+            <Input
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter your password"
+              autoComplete="new-password"
+              minLength={8}
+              maxLength={128}
+              required
+            />
+          </Field>
+          <p className="text-xs leading-relaxed text-slate-300">
+            Use a unique password. Weak passwords are rejected. You can sign in
+            after an administrator approves your account.
           </p>
+          <div className="space-y-3 border-t border-slate-700 pt-4">
+            <label className="flex items-start gap-3 text-xs leading-relaxed text-slate-300">
+              <input
+                type="checkbox"
+                checked={privacyAcknowledged}
+                onChange={(e) => setPrivacyAcknowledged(e.target.checked)}
+                required
+                className="mt-0.5 h-4 w-4 shrink-0 accent-primary-600"
+              />
+              <span>I have read and understand the EquipHub Privacy Notice below.</span>
+            </label>
+            <details className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 text-xs leading-relaxed text-slate-300">
+              <summary className="cursor-pointer font-semibold text-primary-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400">
+                Read the EquipHub Privacy Notice
+              </summary>
+              <div className="mt-3 max-h-64 space-y-3 overflow-y-auto pr-2">
+                <section>
+                  <h2 className="font-semibold text-white">Information used</h2>
+                  <p>
+                    This form collects your name, school email, selected
+                    college, and password. EquipHub stores a one-way password
+                    hash, not the password itself. If you choose Google
+                    sign-in, EquipHub receives your name, verified school
+                    email, and Google account identifier; it does not receive
+                    your Google password.
+                  </p>
+                </section>
+                <section>
+                  <h2 className="font-semibold text-white">How it is used</h2>
+                  <p>
+                    Account details and borrowing activity are used to manage
+                    access, administrator approval, equipment requests,
+                    reservations, waitlists, requested dates and purpose,
+                    check-outs and returns, staff notes, notifications, and
+                    eligibility or penalty records.
+                  </p>
+                </section>
+                <section>
+                  <h2 className="font-semibold text-white">Access and security</h2>
+                  <p>
+                    Authorized EquipHub administrators can view information
+                    needed to review accounts and manage equipment borrowing.
+                    The service uses necessary authentication and CSRF cookies.
+                    Security logs may include event times, IP addresses,
+                    browser details, and the email used in a failed sign-in.
+                  </p>
+                </section>
+                <section>
+                  <h2 className="font-semibold text-white">Retention and requests</h2>
+                  <p>
+                    The application does not offer self-service account
+                    deletion or display a fixed retention schedule for account
+                    and borrowing records. For access, correction, retention,
+                    or deletion questions, contact an EquipHub administrator or
+                    the institution’s designated privacy contact. Records may
+                    be needed to manage active borrowing and school operations.
+                  </p>
+                </section>
+              </div>
+            </details>
+          </div>
           <Button type="submit" className="w-full" disabled={busy}>
             {busy ? "Submitting request..." : "Create account"}
           </Button>

@@ -1,6 +1,7 @@
-﻿@tailwind base;
+@tailwind base;
 @tailwind components;
 @tailwind utilities;
+
 @layer base {
   *,
   *::before,
@@ -14,6 +15,7 @@
     isolation: isolate;
     background: transparent;
   }
+
   .cspc-background {
     position: fixed;
     z-index: -1;
@@ -22,12 +24,14 @@
     pointer-events: none;
     background: #f8fafc;
   }
+
   .cspc-background__image,
   .cspc-background__gradient,
   .cspc-background__light {
     position: absolute;
     pointer-events: none;
   }
+
   .cspc-background__image {
     inset: 0;
     background-image: url("/images/cspc-campus.png");
@@ -36,6 +40,7 @@
     opacity: 0.55;
     filter: brightness(1.65) saturate(0.7);
   }
+
   .cspc-background__gradient {
     inset: 0;
     background: linear-gradient(
@@ -47,6 +52,7 @@
       rgb(248 250 252 / 88%) 100%
     );
   }
+
   .cspc-background__light {
     opacity: 0.16;
     width: min(56vw, 680px);
@@ -55,6 +61,7 @@
     mix-blend-mode: screen;
     will-change: transform, opacity;
   }
+
   .cspc-background__light--blue {
     top: -38%;
     left: -30%;
@@ -66,6 +73,7 @@
     );
     animation: cspc-light-drift-blue 4.5s ease-in-out infinite alternate;
   }
+
   .cspc-background__light--sky {
     right: -32%;
     bottom: -58%;
@@ -75,26 +83,13 @@
       rgb(59 130 246 / 8%) 38%,
       transparent 72%
     );
-<<<<<<< HEAD
     animation: cspc-light-drift-sky 5.5s ease-in-out infinite alternate;
-=======
-    animation: cspc-light-drift-sky 7s ease-in-out infinite alternate;
   }
-  .cspc-background__light--violet {
-    bottom: -30%;
-    left: 10%;
-    background: radial-gradient(
-      circle,
-      rgb(168 85 247 / 15%) 0%,
-      rgb(139 92 246 / 6%) 38%,
-      transparent 70%
-    );
-    animation: cspc-light-drift-violet 8s ease-in-out infinite alternate;
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
-  }
+
   ::selection {
     @apply bg-amber-200 text-primary-950;
   }
+
   @keyframes catalog-reveal {
     from {
       opacity: 0;
@@ -105,6 +100,7 @@
       transform: translateY(0);
     }
   }
+
   @keyframes cspc-light-drift-blue {
     from {
       opacity: 0.1;
@@ -115,21 +111,9 @@
       transform: translate3d(14vw, 9vh, 0) scale(1.04);
     }
   }
+
   @keyframes cspc-light-drift-sky {
     from {
-<<<<<<< HEAD
-=======
-      opacity: 0.1;
-      transform: translate3d(2vw, 2vh, 0) scale(0.9);
-    }
-    to {
-      opacity: 0.25;
-      transform: translate3d(-14vw, -10vh, 0) scale(1.1);
-    }
-  }
-  @keyframes cspc-light-drift-violet {
-    from {
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
       opacity: 0.08;
       transform: translate3d(1vw, 1vh, 0) scale(0.96);
     }
@@ -138,11 +122,13 @@
       transform: translate3d(-12vw, -8vh, 0) scale(1.03);
     }
   }
+
   @media (prefers-reduced-motion: reduce) {
     .cspc-background__light--blue,
     .cspc-background__light--sky {
       animation: none;
     }
+
     .cspc-background__light {
       opacity: 0.14;
       transform: none;
@@ -150,6 +136,7 @@
     }
   }
 }
+
 @layer components {
   .brand-seal {
     box-sizing: border-box;
@@ -161,12 +148,9 @@
       0 2px 8px rgba(15, 23, 42, 0.18);
     object-fit: contain;
   }
+
   .btn {
-<<<<<<< HEAD
     @apply inline-flex items-center justify-center gap-2 border px-4 py-2 text-sm font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
-=======
-    @apply inline-flex items-center justify-center gap-2 border px-4 py-2 text-sm font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 rounded-lg;
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
   }
   .btn-sm {
     @apply px-2.5 py-1 text-xs;
@@ -186,17 +170,14 @@
   .btn-ghost {
     @apply border-transparent bg-transparent text-slate-600 hover:bg-slate-200 focus-visible:ring-slate-400;
   }
+
   .card {
-<<<<<<< HEAD
     @apply border border-slate-200 bg-white shadow-sm;
     box-shadow:
       0 12px 30px rgba(30, 41, 59, 0.08),
       inset 0 1px 0 rgba(255, 255, 255, 0.65);
-=======
-    @apply border border-slate-200 bg-white rounded-2xl;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
   }
+
   .catalog-item {
     animation: catalog-reveal 420ms ease-out both;
   }
@@ -204,12 +185,13 @@
   .catalog-item > div:first-child,
   .catalog-item > a,
   .catalog-item img {
-    border-radius: inherit;
+    border-radius: 0;
   }
   .catalog-stats,
   .catalog-stats > div {
-    border-radius: inherit;
+    border-radius: 0;
   }
+
   .catalog-hero {
     background: linear-gradient(
       115deg,
@@ -220,6 +202,7 @@
     backdrop-filter: blur(16px);
     position: relative;
   }
+
   .catalog-hero-mark {
     align-items: center;
     border: 1px solid rgba(165, 243, 252, 0.35);
@@ -237,6 +220,7 @@
     transform: translateY(-50%) rotate(8deg);
     width: 15rem;
   }
+
   @media (max-width: 640px) {
     .catalog-hero-mark {
       height: 8rem;
@@ -248,23 +232,20 @@
     }
   }
   .card-header {
-    @apply flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5;
+    @apply flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5;
   }
   .card-title {
-    @apply text-sm font-semibold tracking-[0.02em] text-slate-900;
+    @apply text-sm font-bold uppercase tracking-wide text-slate-700;
   }
   .card-body {
-    @apply p-5 min-w-0;
+    @apply p-4 sm:p-5;
   }
+
   .label {
     @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500;
   }
   .input {
-<<<<<<< HEAD
     @apply w-full border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary-800 disabled:bg-slate-100;
-=======
-    @apply w-full border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary-800 disabled:bg-slate-100 rounded-lg;
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
   }
   .select {
     @apply input pr-12;
@@ -328,12 +309,9 @@
   .textarea::placeholder {
     color: #64748b;
   }
+
   .badge {
-<<<<<<< HEAD
     @apply inline-flex items-center whitespace-nowrap border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide;
-=======
-    @apply inline-flex items-center whitespace-nowrap border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide rounded-full;
->>>>>>> 7e3a106 (Prepare EquipHub auth and concern workflows)
   }
   .badge-gray {
     @apply border-slate-300 bg-slate-100 text-slate-600;
@@ -353,6 +331,7 @@
   .badge-purple {
     @apply border-purple-200 bg-purple-50 text-purple-700;
   }
+
   .th {
     @apply whitespace-nowrap px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500;
     border-radius: 0;
@@ -360,9 +339,10 @@
   .td {
     @apply px-3 py-3 align-top text-sm text-slate-700;
   }
+
   .nav-link {
     @apply flex items-center gap-3 border-l-4 border-transparent px-4 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:border-primary-400 hover:bg-white/5 hover:text-white;
-    border-radius: 0.75rem;
+    border-radius: 0;
   }
   .nav-link-active {
     @apply border-l-primary-400 bg-white/15 text-white shadow-inner;
@@ -371,9 +351,11 @@
     border-radius: 0;
   }
 }
+
 :root:not([data-theme="dark"]) .text-slate-500 {
   color: #475569;
 }
+
 :root:not([data-theme="dark"]) .card .text-slate-400 {
   color: #64748b;
 }
