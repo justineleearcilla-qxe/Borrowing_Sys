@@ -156,6 +156,16 @@
   background-color: #111827;
 }
 
+[data-theme="dark"] .desk-code-card {
+  border-color: #60a5fa;
+  background-color: #dbeafe;
+}
+
+[data-theme="dark"] .desk-code-card .text-primary-900,
+[data-theme="dark"] .desk-code-card .text-primary-950 {
+  color: #0f172a;
+}
+
 /* ----------------------------------------------------------------- borders */
 
 [data-theme="dark"] .border-slate-200,

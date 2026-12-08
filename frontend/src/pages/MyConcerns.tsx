@@ -175,7 +175,7 @@ export default function MyConcerns() {
               )}
               <form onSubmit={sendReply} className="space-y-3 border-t border-slate-200 pt-5">
                 <label htmlFor="concern-reply" className="label">
-                  Add a reply
+                  Reply
                 </label>
                 <Textarea
                   id="concern-reply"
@@ -185,10 +185,10 @@ export default function MyConcerns() {
                   maxLength={5000}
                   required
                   aria-describedby="concern-reply-hint"
-                  placeholder="Add details or respond to the equipment desk..."
+                  placeholder="Write your reply..."
                 />
                 <p id="concern-reply-hint" className="text-xs text-slate-500">
-                  Do not include passwords or other sensitive information.
+                  Do not share passwords or sensitive information.
                 </p>
                 <div className="flex justify-end">
                   <Button type="submit" disabled={busy || !reply.trim()}>

@@ -451,7 +451,7 @@ export default function MyLoans() {
 
                   {selectedIssuedCode ? (
                     <div
-                      className="rounded-lg border border-primary-200 bg-primary-50 px-4 py-3 text-center"
+                      className="desk-code-card rounded-lg border border-primary-200 bg-primary-50 px-4 py-3 text-center"
                       role="status"
                     >
                       <p className="text-xs font-semibold uppercase tracking-wider text-primary-900">
