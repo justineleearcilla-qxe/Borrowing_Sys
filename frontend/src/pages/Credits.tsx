@@ -156,8 +156,7 @@ export default function Credits() {
               ({penaltyPolicy.overdueReturnPoints * penaltyPolicy.creditsPerPoint} credits).
             </li>
             <li>
-              Below {penaltyPolicy.suspendBelow} credits, new borrowing,
-              reservation, and waitlist requests are blocked.
+              Below {penaltyPolicy.suspendBelow} credits,               new borrowing requests are blocked.
             </li>
             <li>
               At {penaltyPolicy.blacklistAt} accumulated points, borrowing

@@ -11,7 +11,6 @@ import { Badge } from "./ui";
 const mainNav = [
   { to: "/dashboard", label: "Dashboard", icon: "home", end: true },
   { to: "/catalog", label: "Browse Equipment", icon: "box" },
-  { to: "/my-reservations", label: "My Reservations", icon: "calendar" },
   { to: "/my-loans", label: "My Loans", icon: "clipboard" },
   { to: "/my-concerns", label: "My Concerns", icon: "inbox" },
   { to: "/credits", label: "Borrowing Credits", icon: "chart" },
@@ -21,7 +20,6 @@ const adminNav = [
   { to: "/admin/scan", label: "Check-out / Return", icon: "clipboard" },
   { to: "/admin/requests", label: "Requests", icon: "inbox" },
   { to: "/admin/concerns", label: "Concern Reports", icon: "inbox" },
-  { to: "/admin/reservations", label: "Reservations", icon: "calendar" },
   { to: "/admin/inventory", label: "Inventory", icon: "layers" },
   { to: "/admin/reports", label: "Reports", icon: "chart" },
   { to: "/admin/users", label: "Users", icon: "home" },

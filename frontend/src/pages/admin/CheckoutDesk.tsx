@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, apiErrorMessage } from "../../api/client";
-import type { Item, Loan, Reservation } from "../../types";
+import type { Item, Loan } from "../../types";
 import { formatDate, formatDateTime, loanStatusTone } from "../../lib/format";
 import {
   Alert,
@@ -77,7 +77,6 @@ function LoanActions({
 export default function AdminCheckoutDesk() {
   const searchPlaceholder = "Search item, code, or borrower";
   const [todayLoans, setTodayLoans] = useState<Loan[]>([]);
-  const [todayReservations, setTodayReservations] = useState<Reservation[]>([]);
   const [todayLoading, setTodayLoading] = useState(true);
   const [todayError, setTodayError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -97,9 +96,6 @@ export default function AdminCheckoutDesk() {
   const [returnCode, setReturnCode] = useState("");
   const [returnIdentityVerified, setReturnIdentityVerified] = useState(false);
   const [returnConditionVerified, setReturnConditionVerified] = useState(false);
-  const [pickupReservation, setPickupReservation] = useState<Reservation | null>(null);
-  const [pickupCode, setPickupCode] = useState("");
-  const [pickupVerified, setPickupVerified] = useState(false);
 
   const todayKey = localDateKey(new Date());
   const selectedResult =
@@ -109,13 +105,10 @@ export default function AdminCheckoutDesk() {
     setTodayLoading(true);
     setTodayError("");
     try {
-      const [approved, borrowed, overdue, reservations] = await Promise.all([
+      const [approved, borrowed, overdue] = await Promise.all([
         api.get<Loan[]>("/loans", { params: { status: "APPROVED" } }),
         api.get<Loan[]>("/loans", { params: { status: "BORROWED" } }),
         api.get<Loan[]>("/loans", { params: { status: "OVERDUE" } }),
-        api.get<Reservation[]>("/reservations", {
-          params: { status: "APPROVED" },
-        }),
       ]);
       const readyLoans = approved.data.filter(
         (loan) => localDateKey(loan.dateNeeded) <= todayKey,
@@ -127,12 +120,6 @@ export default function AdminCheckoutDesk() {
         (loan) => loan.status === "OVERDUE",
       );
       setTodayLoans([...readyLoans, ...dueLoans, ...lateLoans]);
-      setTodayReservations(
-        reservations.data.filter(
-          (reservation) =>
-            localDateKey(reservation.reservationDate) <= todayKey,
-        ),
-      );
     } catch (error) {
       setTodayError(apiErrorMessage(error));
     } finally {
@@ -271,29 +258,6 @@ export default function AdminCheckoutDesk() {
           conditionConfirmed: true,
         }),
       `${loan.item.name} returned (${returnOutcome}).`,
-    );
-  }
-
-  function openReservationPickup(reservation: Reservation) {
-    setPickupReservation(reservation);
-    setPickupCode("");
-    setPickupVerified(false);
-  }
-
-  async function submitReservationPickup() {
-    if (!pickupReservation || !pickupVerified || pickupCode.length !== 6) return;
-    const reservation = pickupReservation;
-    setPickupReservation(null);
-    setPickupCode("");
-    setPickupVerified(false);
-    await performAction(
-      `reservation-${reservation.id}`,
-      () =>
-        api.patch(`/reservations/${reservation.id}/pickup`, {
-          code: pickupCode,
-          identityConfirmed: true,
-        }),
-      `${reservation.item.name} picked up by ${reservation.user?.name}.`,
     );
   }
 
@@ -460,7 +424,7 @@ export default function AdminCheckoutDesk() {
           <div className="flex justify-center py-10 text-primary-800">
             <Spinner className="h-7 w-7" />
           </div>
-        ) : todayLoans.length === 0 && todayReservations.length === 0 ? (
+        ) : todayLoans.length === 0 ? (
           <div className="p-4">
             <EmptyState
               title="Nothing needs attention today"
@@ -469,106 +433,10 @@ export default function AdminCheckoutDesk() {
           </div>
         ) : (
           <div className="divide-y divide-slate-200">
-            {todayReservations.map((reservation) => (
-              <div
-                key={`reservation-${reservation.id}`}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-800">
-                    {reservation.item.name}{" "}
-                    <span className="font-normal">·</span>{" "}
-                    {reservation.user?.name}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {reservation.item.code} · Qty {reservation.quantity} ·
-                    Pickup {formatDate(reservation.reservationDate)}
-                    {reservation.pickupTime
-                      ? ` at ${reservation.pickupTime}`
-                      : ""}
-                  </p>
-                  <Badge tone="blue" className="mt-1">
-                    Approved reservation
-                  </Badge>
-                </div>
-                <Button
-                  size="sm"
-                  disabled={busyKey === `reservation-${reservation.id}`}
-                  onClick={() => openReservationPickup(reservation)}
-                >
-                  {busyKey === `reservation-${reservation.id}`
-                    ? "Processing..."
-                    : "Mark picked up"}
-                </Button>
-              </div>
-            ))}
             {todayLoans.map(renderLoan)}
           </div>
         )}
       </Card>
-
-      <Modal
-        open={Boolean(pickupReservation)}
-        onClose={() => setPickupReservation(null)}
-        title="Verify reservation pickup"
-        showCloseButton={false}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPickupReservation(null)}>
-              Cancel
-            </Button>
-            <Button
-              disabled={
-                !pickupVerified ||
-                pickupCode.length !== 6 ||
-                busyKey === `reservation-${pickupReservation?.id}`
-              }
-              onClick={() => void submitReservationPickup()}
-            >
-              Confirm pickup
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600">
-            Ask the borrower to show the pickup code from My Reservations and
-            match their school ID to this approved reservation.
-          </p>
-          <div className="border border-slate-200 p-3 text-sm">
-            <p className="font-semibold text-slate-800">
-              {pickupReservation?.user?.name}
-            </p>
-            <p className="mt-1 text-slate-600">
-              {pickupReservation?.item.name} · {pickupReservation?.item.code} ·
-              Qty {pickupReservation?.quantity}
-            </p>
-          </div>
-          <Field label="Six-digit pickup code">
-            <Input
-              value={pickupCode}
-              onChange={(event) => setPickupCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              aria-label="Six-digit pickup code"
-            />
-          </Field>
-          <label
-            htmlFor="reservation-borrower-verified"
-            className="flex items-start gap-2 text-sm text-slate-700"
-          >
-            <input
-              id="reservation-borrower-verified"
-              type="checkbox"
-              className="mt-1 h-4 w-4 rounded-none accent-primary-800"
-              checked={pickupVerified}
-              onChange={(event) => setPickupVerified(event.target.checked)}
-            />
-            I matched the borrower’s school ID to the name on this reservation.
-          </label>
-        </div>
-      </Modal>
 
       <Modal
         open={Boolean(checkoutLoan)}

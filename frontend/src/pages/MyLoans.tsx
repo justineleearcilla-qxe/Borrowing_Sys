@@ -346,6 +346,7 @@ export default function MyLoans() {
         open={deskMode !== null}
         onClose={() => setDeskMode(null)}
         title={deskMode === "checkout" ? "Check out equipment" : "Return equipment"}
+        showCloseButton={false}
         footer={
           <>
             <Button variant="secondary" onClick={() => setDeskMode(null)}>
@@ -398,8 +399,8 @@ export default function MyLoans() {
                         }}
                         className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors ${
                           isSelected
-                            ? "bg-primary-100 text-primary-900"
-                            : "hover:bg-slate-50 text-slate-800"
+                            ? "bg-slate-800/80 text-slate-100"
+                            : "text-slate-800 hover:bg-white/10"
                         }`}
                         aria-pressed={isSelected}
                       >

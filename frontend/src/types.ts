@@ -1,16 +1,8 @@
 export type Role = 'STUDENT' | 'FACULTY' | 'ADMIN'
 export type UserStatus = 'PENDING' | 'ACTIVE' | 'INACTIVE'
 export type LoanStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'BORROWED' | 'RETURNED' | 'OVERDUE' | 'EXPIRED'
-export type ReservationStatus =
-  | 'PENDING'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'CANCELLED'
-  | 'EXPIRED'
-  | 'COMPLETED'
 export type ItemStatus = 'AVAILABLE' | 'MAINTENANCE' | 'RETIRED'
 export type ItemCondition = 'NEW' | 'GOOD' | 'DAMAGED'
-export type WaitlistStatus = 'WAITING' | 'OFFERED' | 'CLAIMED' | 'CANCELLED' | 'EXPIRED'
 export type AppNotificationType =
   | 'WAITLIST_OFFER'
   | 'WAITLIST_CLAIMED'
@@ -106,54 +98,6 @@ export interface BatchCheckoutResponse {
   loans: Loan[]
 }
 
-/**
- * A hold on an item. reservationDate is the pickup day, returnDate the day it
- * must come back (stored at the end of that day). pickupTime is "HH:MM" or null.
- */
-export interface Reservation {
-  id: number
-  userId: number
-  user?: User
-  itemId: number
-  item: Item
-  quantity: number
-  reservationDate: string
-  pickupTime: string | null
-  returnDate: string
-  purpose: string
-  status: ReservationStatus
-  remarks: string | null
-  decidedById: number | null
-  decidedBy?: User | null
-  loanId: number | null
-  pickedUpAt: string | null
-  createdAt: string
-}
-
-/**
- * A spot in line for a reservation window. wantedDate/wantedReturn mirror
- * Reservation.reservationDate/returnDate; position is the live FIFO rank
- * among WAITING entries on that item (null once the status is anything else).
- */
-export interface WaitlistEntry {
-  id: number
-  userId: number
-  itemId: number
-  item: Item
-  quantity: number
-  wantedDate: string
-  pickupTime: string | null
-  wantedReturn: string
-  purpose: string
-  status: WaitlistStatus
-  offeredAt: string | null
-  /** Offered slots must be claimed before this instant. */
-  offerExpiresAt: string | null
-  reservationId: number | null
-  createdAt: string
-  position?: number | null
-}
-
 /** In-app notification shown by the bell in the layout. */
 export interface AppNotification {
   id: number
@@ -216,7 +160,6 @@ export interface AdminDashboard {
   overdueCount: number
   pendingQueue: Loan[]
   dueLoans: Loan[]
-  pendingReservations: Reservation[]
   categoryBreakdown: Array<{ name: string; units: number; count: number }>
   borrowingHistory: Array<{ month: string; units: number }>
   lowStockCount: number

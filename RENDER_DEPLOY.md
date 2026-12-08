@@ -196,8 +196,7 @@ proxy, rather than weakening CSRF checks.
    corresponding in-app notifications. Check deploy logs to confirm the
    committed concern-report migration applied before the API started.
 6. Submit an eligible loan request and confirm it is approved automatically.
-   Submit a reservation and confirm it remains pending until approved by an
-   administrator. Verify that a conflicting or ineligible request is rejected.
+   Verify that a conflicting or ineligible request is rejected.
 7. Generate a pickup code from the borrower account, then use the admin
    check-out screen to verify it and confirm the in-person school-ID check.
    Repeat for a return code and record the item's condition.

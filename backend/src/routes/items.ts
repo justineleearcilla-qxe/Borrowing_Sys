@@ -51,13 +51,10 @@ function parseId(raw: string): number {
  * For items that are fully checked out, the first day a unit can actually be
  * borrowed again.
  *
- * Every loan and reservation for the item becomes a day-granular block
- * [pickup day, day after the return day]; overlapping or back-to-back blocks
- * are walked as one continuous block, and the first gap we hit walking
- * forward from today is the answer. That matters: a unit that comes back on
- * the 25th but is re-booked from the 26th is NOT free on the 25th, so it
- * reports the 29th - the same "Next available date" we quote when a
- * conflicting reservation is rejected.
+ * Every active loan for the item becomes a day-granular block [pickup day,
+ * day after the return day]. Overlapping or back-to-back blocks are walked as
+ * one continuous block, and the first gap walking forward from today is the
+ * answer.
  *
  * Returns a Map keyed by itemId; items with stock (or that are under
  * maintenance / retired) simply get no entry, because for those the answer
@@ -77,8 +74,7 @@ async function nextAvailableByItem(
   const DAY_MS = 24 * 60 * 60 * 1000;
   const pendingCutoff = pendingHoldCutoff(now);
 
-  const [loans, reservations, offers] = await Promise.all([
-    prisma.loan.findMany({
+  const loans = await prisma.loan.findMany({
       where: {
         itemId: { in: zeroIds },
         OR: [
@@ -93,29 +89,7 @@ async function nextAvailableByItem(
         ],
       },
       select: { itemId: true, dateNeeded: true, returnDate: true, status: true },
-    }),
-    prisma.reservation.findMany({
-      where: {
-        itemId: { in: zeroIds },
-        OR: [
-          { status: "APPROVED" },
-          { status: "PENDING", createdAt: { gt: pendingCutoff } },
-        ],
-        returnDate: { gt: now },
-      },
-      select: { itemId: true, reservationDate: true, returnDate: true },
-    }),
-    // A waitlist offer holds its window for the 24h claim deadline.
-    prisma.waitlistEntry.findMany({
-      where: {
-        itemId: { in: zeroIds },
-        status: "OFFERED",
-        offerExpiresAt: { gt: now },
-        wantedReturn: { gt: now },
-      },
-      select: { itemId: true, wantedDate: true, wantedReturn: true },
-    }),
-  ]);
+    });
 
   const blocks = new Map<number, Array<[number, number]>>();
   const noExpectedReturn = new Set(
@@ -144,9 +118,6 @@ async function nextAvailableByItem(
       );
     }
   }
-  for (const res of reservations) addBlock(res.itemId, res.reservationDate, res.returnDate);
-  for (const offer of offers) addBlock(offer.itemId, offer.wantedDate, offer.wantedReturn);
-
   for (const [itemId, list] of blocks) {
     if (noExpectedReturn.has(itemId)) continue;
     list.sort((a, b) => a[0] - b[0]);

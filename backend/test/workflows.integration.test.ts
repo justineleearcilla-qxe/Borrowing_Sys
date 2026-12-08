@@ -32,10 +32,8 @@ let adminId: number | null = null;
 let traditionalUserId: number | null = null;
 let itemId: number | null = null;
 let categoryId: number | null = null;
-let waitlistId: number | null = null;
 const googleUserIds: number[] = [];
 const loanIds: number[] = [];
-const reservationIds: number[] = [];
 const supportConcernIds: number[] = [];
 const verificationEmails: string[] = [];
 interface TestClient {
@@ -161,6 +159,14 @@ test(
 
     const unauthenticated = await request("GET", "/auth/me", "unauthenticated");
     assert.equal(unauthenticated.status, 401);
+    assert.equal(
+      (await request("GET", "/reservations", "unauthenticated")).status,
+      404,
+    );
+    assert.equal(
+      (await request("GET", "/waitlist", "unauthenticated")).status,
+      404,
+    );
 
     const stamp = `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
     if (!env.GOOGLE_CLIENT_ID) {
@@ -518,57 +524,6 @@ test(
     );
     assert.equal(secondLoanCode.status, 201);
 
-    const reservationResponse = await request(
-      "POST",
-      "/reservations",
-      borrowerToken,
-      {
-        itemId: item.id,
-        quantity: 1,
-        reservationDate: day(5),
-        pickupTime: "09:00",
-        returnDate: day(6),
-        purpose: "Workflow reservation test",
-      },
-    );
-    assert.equal(reservationResponse.status, 201);
-    assert.equal(reservationResponse.data.status, "PENDING");
-    const reservationId = reservationResponse.data.id as number;
-    reservationIds.push(reservationId);
-    const approvedReservation = await request(
-      "PATCH",
-      `/reservations/${reservationId}/decide`,
-      adminToken,
-      { action: "approve" },
-    );
-    assert.equal(approvedReservation.status, 200);
-    assert.equal(approvedReservation.data.status, "APPROVED");
-
-    const cancellableReservationResponse = await request(
-      "POST",
-      "/reservations",
-      borrowerToken,
-      {
-        itemId: item.id,
-        quantity: 1,
-        reservationDate: day(10),
-        pickupTime: "09:00",
-        returnDate: day(11),
-        purpose: "Reservation cancellation test",
-      },
-    );
-    assert.equal(cancellableReservationResponse.status, 201);
-    const cancellableReservationId =
-      cancellableReservationResponse.data.id as number;
-    reservationIds.push(cancellableReservationId);
-    const reservationCancellation = await request(
-      "PATCH",
-      `/reservations/${cancellableReservationId}/cancel`,
-      borrowerToken,
-    );
-    assert.equal(reservationCancellation.status, 200);
-    assert.equal(reservationCancellation.data.status, "CANCELLED");
-
     const loanCodeResponse = await request(
       "POST",
       `/desk-codes/loans/${loanId}/checkout`,
@@ -673,52 +628,6 @@ test(
     assert.ok(consumedReturnCode.identityVerifiedAt);
     assert.ok(consumedReturnCode.conditionVerifiedAt);
     assert.equal(consumedReturnCode.processedById, admin.id);
-
-    const reservationCodeResponse = await request(
-      "POST",
-      `/desk-codes/reservations/${reservationId}/checkout`,
-      borrowerToken,
-    );
-    assert.equal(reservationCodeResponse.status, 201);
-    const reservationPickup = await request(
-      "PATCH",
-      `/reservations/${reservationId}/pickup`,
-      adminToken,
-      {
-        code: reservationCodeResponse.data.code,
-        identityConfirmed: true,
-      },
-    );
-    assert.equal(reservationPickup.status, 200);
-    const pickedReservation = reservationPickup.data.reservation as Record<string, unknown>;
-    const pickedLoan = reservationPickup.data.loan as Record<string, unknown>;
-    assert.equal(pickedReservation.status, "COMPLETED");
-    assert.equal(pickedLoan.status, "BORROWED");
-    loanIds.push(pickedLoan.id as number);
-
-    const offer = await prisma.waitlistEntry.create({
-      data: {
-        userId: userId!,
-        itemId: item.id,
-        quantity: 1,
-        wantedDate: new Date(`${day(10)}T00:00:00`),
-        pickupTime: "10:00",
-        wantedReturn: new Date(`${day(11)}T23:59:59`),
-        purpose: "Workflow waitlist claim",
-        status: "OFFERED",
-        offeredAt: new Date(),
-        offerExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
-      },
-    });
-    waitlistId = offer.id;
-    const claim = await request(
-      "POST",
-      `/waitlist/${offer.id}/claim`,
-      borrowerToken,
-    );
-    assert.equal(claim.status, 201);
-    assert.equal(claim.data.status, "PENDING");
-    reservationIds.push(claim.data.id as number);
 
     const sameDayLoan = await prisma.loan.create({
       data: {
@@ -1056,18 +965,6 @@ after(async () => {
   if (userId !== null) {
     await prisma.deskCode.deleteMany({ where: { userId } });
     await prisma.notification.deleteMany({ where: { userId } });
-    await prisma.waitlistEntry.deleteMany({ where: { userId } });
-  }
-  if (waitlistId !== null) {
-    await prisma.waitlistEntry.deleteMany({ where: { id: waitlistId } });
-  }
-  if (reservationIds.length) {
-    await prisma.deskCode.deleteMany({
-      where: { reservationId: { in: reservationIds } },
-    });
-    await prisma.reservation.deleteMany({
-      where: { id: { in: reservationIds } },
-    });
   }
   if (loanIds.length) {
     await prisma.creditPenalty.deleteMany({
@@ -1077,8 +974,6 @@ after(async () => {
     await prisma.loan.deleteMany({ where: { id: { in: loanIds } } });
   }
   if (itemId !== null) {
-    await prisma.waitlistEntry.deleteMany({ where: { itemId } });
-    await prisma.reservation.deleteMany({ where: { itemId } });
     await prisma.loan.deleteMany({ where: { itemId } });
     await prisma.item.delete({ where: { id: itemId } });
   }

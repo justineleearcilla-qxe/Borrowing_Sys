@@ -41,13 +41,8 @@ enum RequestStatus {
   EXPIRED
 }
 
-// Lifecycle of an equipment reservation:
-//   PENDING   -> legacy/manual review; eligible new reservations are approved immediately
-//   APPROVED  -> eligible reservation accepted, slot is held for the pickup date
-//   REJECTED  -> staff declined it (or it failed conflict re-check on approve)
-//   CANCELLED -> borrower withdrew their own pending request
-//   EXPIRED   -> pending for 3 days without a decision, or not picked up within the grace period
-//   COMPLETED -> collected at the desk and converted into a Loan
+// Legacy status values retained for existing reservation records. The
+// reservation API and user-facing workflow have been retired.
 enum ReservationStatus {
   PENDING
   APPROVED
@@ -57,12 +52,8 @@ enum ReservationStatus {
   COMPLETED
 }
 
-// Lifecycle of a waitlist entry:
-//   WAITING   -> queued in FIFO order (createdAt, id tiebreak) for its window
-//   OFFERED   -> a slot opened up; the entry HOLDS its window for 24 hours
-//   CLAIMED   -> the offer was converted into an APPROVED reservation
-//   CANCELLED -> the user left the queue (or left before claiming)
-//   EXPIRED   -> the 24h offer lapsed (or the wanted dates passed unclaimed)
+// Legacy status values retained for existing waitlist records. The waitlist
+// API and offer processing have been retired.
 enum WaitlistStatus {
   WAITING
   OFFERED
@@ -198,11 +189,7 @@ model Loan {
   @@index([batchId])
 }
 
-// A reservation holds a future (or currently-out) item for a borrower.
-// reservationDate is the PICKUP date (stored at local midnight, date-only);
-// pickupTime is the preferred time of day on that date as "HH:MM".
-// returnDate is when it must come back, mirroring Loan.returnDate so the
-// existing overdue cron handles converted reservations unchanged.
+// Historical reservation records. New borrowing is handled only through Loan.
 model Reservation {
   id              Int               @id @default(autoincrement())
   userId          Int
@@ -230,13 +217,7 @@ model Reservation {
   @@index([reservationDate])
 }
 
-// A spot in line for a future reservation window on one item.
-// FIFO order is createdAt (id tiebreak). An OFFERED entry HOLDS its window
-// for up to 24 hours: measureHold() counts it like a reservation, so nobody
-// else can book that window before the offer is claimed or expires.
-// wantedDate is the PICKUP date (local midnight, date-only) and wantedReturn
-// is the return date, mirroring Reservation.reservationDate / returnDate.
-// reservationId is a plain Int (no FK) the same way Reservation.loanId is.
+// Historical waitlist records retained for compatibility and audit history.
 model WaitlistEntry {
   id             Int            @id @default(autoincrement())
   userId         Int
@@ -260,7 +241,7 @@ model WaitlistEntry {
 }
 
 // In-app notification shown by the bell in the layout.
-// link is an in-app destination such as "/my-reservations" or "/items/12".
+// link is an in-app destination such as "/items/12".
 model Notification {
   id        Int              @id @default(autoincrement())
   userId    Int
@@ -308,6 +289,7 @@ model DeskCode {
   user                User           @relation("DeskCodeOwner", fields: [userId], references: [id], onDelete: Cascade)
   loanId              Int?
   loan                Loan?          @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  // Legacy association retained for existing reservation desk codes.
   reservationId       Int?
   reservation         Reservation?   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   action              DeskCodeAction

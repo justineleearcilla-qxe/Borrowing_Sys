@@ -183,8 +183,8 @@ export default function AdminConcerns() {
                   type="button"
                   onClick={() => navigate(`/admin/concerns/${item.id}`)}
                   aria-pressed={id === String(item.id)}
-                  className={`block w-full px-4 py-3 text-left transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-700 ${
-                    id === String(item.id) ? "bg-primary-50" : ""
+                  className={`block w-full px-4 py-3 text-left transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-700 ${
+                    id === String(item.id) ? "bg-slate-800/80" : ""
                   }`}
                 >
                   <span className="flex items-start justify-between gap-2">

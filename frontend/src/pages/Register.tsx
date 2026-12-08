@@ -181,8 +181,7 @@ export default function Register() {
                   <h2 className="font-semibold text-white">How it is used</h2>
                   <p>
                     Account details and borrowing activity are used to manage
-                    access, administrator approval, equipment requests,
-                    reservations, waitlists, requested dates and purpose,
+                    access, administrator approval,                     equipment borrowing requests, requested dates and purpose,
                     check-outs and returns, staff notes, notifications, and
                     eligibility or penalty records.
                   </p>

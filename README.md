@@ -1,6 +1,6 @@
 # EquipHub
 
-EquipHub is a web-based equipment borrowing system for Camarines Sur Polytechnic Colleges (CSPC). Borrowers can browse equipment, submit borrowing requests or scheduled reservations, and track their requests. Eligible borrowing requests are approved automatically; scheduled reservations require administrator approval. Administrators manage users and inventory, verify in-person check-outs and returns, and view reports.
+EquipHub is a web-based equipment borrowing system for Camarines Sur Polytechnic Colleges (CSPC). Borrowers can browse equipment, submit borrowing requests, and track their requests. Eligible borrowing requests are approved automatically. Administrators manage users and inventory, verify in-person check-outs and returns, and view reports.
 
 ## Live deployment
 
@@ -27,24 +27,60 @@ For service creation, environment variables, migrations, initial admin setup, an
 ## Main capabilities
 
 - Browse, search, and filter equipment by category and availability.
-- Submit multi-item borrowing requests and date-based reservations.
-- Join a waitlist when a requested reservation window is unavailable; waitlist offers hold an available slot for a limited time.
-- Track borrowing and reservation status, notifications, and account penalty points.
+- Submit multi-item borrowing requests.
+- Track borrowing status, notifications, and account penalty points.
 - Submit a concern from the borrower portal, follow its status and replies, and continue the conversation; administrators can reply or update the status, with in-app notifications to the borrower.
-- Administer user accounts, equipment, categories, reservations, and borrowing requests.
+- Administer user accounts, equipment, categories, and borrowing requests.
 - Generate short-lived pickup and return codes in the borrower portal; staff use the admin checkout desk to verify the code and school ID before handoff or return.
 - View dashboards and export administrative reports to Excel or PDF.
-- Automatically process overdue loans, reminders, expired requests, and waitlist offers through scheduled backend jobs.
+- Automatically process overdue loans, reminders, and expired requests through scheduled backend jobs.
+
+## Pages and workflows
+
+The interface has public catalog and account pages, borrower pages for managing equipment use, and administrator pages for operating the system.
+
+### Public pages
+
+| Page | What it does |
+|---|---|
+| Equipment catalog (`/` or `/catalog`) | Browse by category, search by equipment name or code, and filter for items available now. |
+| Item details (`/items/:id`) | Review equipment information and availability, then submit a borrowing request. |
+| Sign in (`/login`) | Sign in with an EquipHub password or Google, when configured. |
+| Create account (`/register`) | Register a borrower account. Traditional registrations await administrator approval before password sign-in. |
+
+### Borrower pages
+
+| Page | What it does |
+|---|---|
+| Dashboard (`/dashboard`) | Review active loans, items due soon, overdue items, and recent requests. |
+| Borrow cart (`/cart`) | Submit requests for several items together with shared dates and purpose details. |
+| My Loans (`/my-loans`) | Track active and past requests, cancel eligible requests, and generate pickup or return codes for the equipment desk. |
+| Borrowing Credits (`/credits`) | Review credit score, borrowing eligibility, and penalty history. |
+| My Concerns (`/my-concerns`) | Submit a concern report, follow replies and status, and continue the conversation with the equipment desk. |
+
+### Administrator pages
+
+| Page | What it does |
+|---|---|
+| Admin dashboard (`/dashboard`) | Review inventory and borrowing summaries, pending requests, due or overdue loans, and low-stock alerts. |
+| Borrow Requests (`/admin/requests`) | Search and filter loan requests, then review and decide pending requests. |
+| Check-out / Return (`/admin/scan`) | Find a borrower or item, verify the borrower's school ID and one-time code, and record return condition. |
+| Inventory Management (`/admin/inventory`) | Add, edit, or retire equipment, monitor stock, and review borrowing history. |
+| Concern Reports (`/admin/concerns`) | Review borrower reports, reply, and update report status. |
+| Reports & Analytics (`/admin/reports`) | Review borrowing, department, damage, and loss data; export reports as Excel or PDF. |
+| Users (`/admin/users`) | Review registrations and manage account access and borrower penalties. |
+
+The notification bell is available throughout the signed-in layout and shows updates such as concern replies and status changes. Borrowing requests are automatically approved after account eligibility and item/date availability checks pass. Check-out and return still happen in person at the equipment desk.
 
 Traditional registration is limited to the configured school email suffix. It creates a `PENDING` `STUDENT` account with a password; an administrator must approve the account before password sign-in is allowed. Google sign-in verifies a Google ID token, a verified email, the configured school email suffix, and the Google Workspace hosted-domain claim. A new matching Google account creates an active `STUDENT`; an existing account must already be active. These checks do not confirm school enrollment or identity beyond control of the Google Workspace account. The separate email-link registration flow remains in the code but is disabled by default; if enabled, it sends a single-use link that expires after 15 minutes and requires the user to set an EquipHub password. Administrator accounts are provisioned separately.
 
-Eligible borrowing requests are automatically approved when the signed-in account is active, has at least 50 borrowing credits, is not blacklisted, and the item and requested date window pass the availability checks. Scheduled reservations and claimed waitlist offers remain pending until an administrator approves them; availability is checked again during approval. An unavailable item, conflicting hold, or suspended account is rejected rather than left waiting for an approval.
+Eligible borrowing requests are automatically approved when the signed-in account is active, has at least 50 borrowing credits, is not blacklisted, and the item and requested date window pass the availability checks. An unavailable item, conflicting loan, or suspended account is rejected rather than left waiting for an approval.
 
 An approved loan request that is not checked out by the end of its pickup date expires automatically and adds 1 penalty point (20 credits). An overdue return adds 2 points (40 credits). Each point removes 20 credits from the starting score of 100; borrowing actions are blocked below 50 credits, and 6 accumulated points trigger a blacklist requiring staff review. The Borrowing Credits page explains the policy and shows recorded penalty events.
 
 Concern reports are authenticated, text-based conversations. Borrowers can view and reply to their own reports; administrators can review the queue, reply, and update report status. Admin replies and status changes create in-app notifications for the borrower. Do not include passwords or other sensitive information in a report.
 
-Pickup and return still require an in-person desk interaction. The borrower generates a six-digit code for the exact approved request, reservation, or active loan. It expires after five minutes, can be used once, and is stored server-side as a keyed digest rather than plaintext. Generating another code revokes the previous unused code for that record. Staff must confirm the borrower's school ID; for returns, staff also record the item's condition and any notes.
+Pickup and return still require an in-person desk interaction. The borrower generates a six-digit code for the exact approved request or active loan. It expires after five minutes, can be used once, and is stored server-side as a keyed digest rather than plaintext. Generating another code revokes the previous unused code for that record. Staff must confirm the borrower's school ID; for returns, staff also record the item's condition and any notes.
 
 ## Technology
 
@@ -72,8 +108,8 @@ backend/
     seed-catalog.ts     # Categories and demo inventory only
   src/
     app.ts              # Express middleware and API route mounting
-    routes/             # Auth, inventory, loans, reservations, waitlist, etc.
-    services/           # Holds, waitlist, reminders, credits, and mail
+    routes/             # Auth, inventory, loans, and other active API routes
+    services/           # Loan holds, reminders, credits, and mail
     middleware/         # Authentication, rate limiting, uploads, errors
 frontend/
   public/               # Static assets served from the site root
@@ -114,7 +150,7 @@ docker compose down -v
 
 ### Prerequisites
 
-- Node.js 20 recommended (Node.js 18+ may work).
+- Node.js 22.12 or newer within the 22.x release line.
 - PostgreSQL 14 or newer.
 
 ### Backend
@@ -174,8 +210,6 @@ All API routes are prefixed with `/api`.
 | `/auth` | Registration, login, and current-user profile |
 | `/categories`, `/items` | Public catalog and administrator inventory management |
 | `/loans` | Borrowing requests, decisions, check-outs, returns, and maintenance actions |
-| `/reservations` | Date-based equipment reservations |
-| `/waitlist` | Join/leave a waitlist and manage reservation offers |
 | `/desk-codes` | Issue short-lived borrower pickup/return codes |
 | `/notifications` | In-app notifications |
 | `/concerns` | Borrower concern reports and administrator replies/status updates |
@@ -215,4 +249,4 @@ npm run typecheck
 
 For architecture and documentation work, start with [CLAUDE.md](./CLAUDE.md) and verify behavior against the code before documenting it.
 
-The backend integration test `npm run test:workflows` exercises registration, automatic loan approval, administrator-approved reservation pickup, waitlist claims, desk-code enforcement, and concern ownership, replies, status changes, and notifications. It refuses to run unless `DATABASE_URL` points to a local PostgreSQL host; use a local test database, never the Render database.
+The backend integration test `npm run test:workflows` exercises registration, automatic loan approval, desk-code enforcement, and concern ownership, replies, status changes, and notifications. It also verifies that the retired reservation and waitlist endpoints return 404. It refuses to run unless `DATABASE_URL` points to a local PostgreSQL host; use a local test database, never the Render database.

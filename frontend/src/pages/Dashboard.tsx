@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
 import { useAuth } from "../context/AuthContext";
-import type { AdminDashboard, Loan, Reservation, StudentDashboard } from "../types";
+import type { AdminDashboard, Loan, StudentDashboard } from "../types";
 import { formatDate } from "../lib/format";
 import {
   Alert,
@@ -40,39 +40,6 @@ function LoanRows({ loans }: { loans: Loan[] }) {
             </p>
           </div>
           <Badge tone={loanStatusTone[l.status] as never}>{l.status}</Badge>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ReservationRows({ reservations }: { reservations: Reservation[] }) {
-  if (reservations.length === 0) {
-    return (
-      <div className="p-4">
-        <EmptyState title="No pending reservations" />
-      </div>
-    );
-  }
-  return (
-    <div className="divide-y divide-slate-200">
-      {reservations.map((reservation) => (
-        <div
-          key={reservation.id}
-          className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5"
-        >
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-800">
-              {reservation.item.name}{" "}
-              <span className="font-normal text-slate-400">
-                x{reservation.quantity}
-              </span>
-            </p>
-            <p className="text-xs text-slate-500">
-              {reservation.user?.name} · Pickup{" "}
-              {formatDate(reservation.reservationDate)}
-            </p>
-          </div>
         </div>
       ))}
     </div>
@@ -152,9 +119,6 @@ function normalizeAdminDashboard(data: Partial<AdminDashboard>): AdminDashboard 
     overdueCount: data.overdueCount ?? 0,
     pendingQueue: Array.isArray(data.pendingQueue) ? data.pendingQueue : [],
     dueLoans: Array.isArray(data.dueLoans) ? data.dueLoans : [],
-    pendingReservations: Array.isArray(data.pendingReservations)
-      ? data.pendingReservations
-      : [],
     categoryBreakdown: Array.isArray(data.categoryBreakdown)
       ? data.categoryBreakdown
       : [],

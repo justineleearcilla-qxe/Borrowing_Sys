@@ -222,7 +222,7 @@ export default function MyConcerns() {
                 key={item.id}
                 type="button"
                 onClick={() => navigate(`/my-concerns/${item.id}`)}
-                className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-700 sm:px-5"
+                className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-4 text-left transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-700 sm:px-5"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold text-slate-800">

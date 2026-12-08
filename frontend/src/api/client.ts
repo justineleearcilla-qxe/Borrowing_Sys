@@ -90,9 +90,8 @@ export interface ApiFailure {
 }
 
 /**
- * Same message resolution as apiErrorMessage, but keeps the status so a
- * caller can branch on it - ItemDetail only offers the waitlist when the
- * reservation failed with 409 (dates taken), not on a network blip.
+ * Same message resolution as apiErrorMessage, but keeps the status so callers
+ * can distinguish server responses from network failures.
  */
 export function apiError(
   error: unknown,

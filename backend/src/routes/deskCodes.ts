@@ -2,7 +2,7 @@ import { DeskCodeAction } from "@prisma/client";
 import { Router } from "express";
 import { deskCodeIssueLimiter } from "../middleware/deskCodeRateLimit";
 import { requireAuth } from "../middleware/auth";
-import { issueLoanDeskCode, issueReservationDeskCode } from "../services/deskCode";
+import { issueLoanDeskCode } from "../services/deskCode";
 import { asyncHandler } from "../utils/http";
 import { asInt } from "../utils/validate";
 
@@ -38,17 +38,6 @@ router.post(
       id,
       DeskCodeAction.RETURN,
     );
-    res.setHeader("Cache-Control", "no-store").status(201).json(issued);
-  }),
-);
-
-router.post(
-  "/reservations/:id/checkout",
-  requireAuth,
-  deskCodeIssueLimiter,
-  asyncHandler(async (req, res) => {
-    const id = parseId(req.params.id, "Reservation id");
-    const issued = await issueReservationDeskCode(req.user!.id, id);
     res.setHeader("Cache-Control", "no-store").status(201).json(issued);
   }),
 );

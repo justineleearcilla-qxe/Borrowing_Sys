@@ -17,14 +17,12 @@ import Dashboard from "./pages/Dashboard";
 import Catalog from "./pages/Catalog";
 import ItemDetail from "./pages/ItemDetail";
 import MyLoans from "./pages/MyLoans";
-import MyReservations from "./pages/MyReservations";
 import Credits from "./pages/Credits";
 import Cart from "./pages/Cart";
 import MyConcerns from "./pages/MyConcerns";
 import AdminRequests from "./pages/admin/Requests";
 import AdminConcerns from "./pages/admin/Concerns";
 import AdminInventory from "./pages/admin/Inventory";
-import AdminReservations from "./pages/admin/Reservations";
 import AdminCheckoutDesk from "./pages/admin/CheckoutDesk";
 import AdminReports from "./pages/admin/Reports";
 import AdminUsers from "./pages/admin/Users";
@@ -71,7 +69,6 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route path="dashboard" element={<Dashboard />} />
                 <Route path="my-loans" element={<MyLoans />} />
-                <Route path="my-reservations" element={<MyReservations />} />
                 <Route path="my-concerns" element={<MyConcerns />} />
                 <Route path="my-concerns/:id" element={<MyConcerns />} />
                 <Route path="cart" element={<Cart />} />
@@ -82,10 +79,6 @@ export default function App() {
                   <Route path="admin/concerns/:id" element={<AdminConcerns />} />
                   <Route path="admin/users" element={<AdminUsers />} />
                   <Route path="admin/inventory" element={<AdminInventory />} />
-                  <Route
-                    path="admin/reservations"
-                    element={<AdminReservations />}
-                  />
                   <Route path="admin/scan" element={<AdminCheckoutDesk />} />
                   <Route path="admin/reports" element={<AdminReports />} />
                 </Route>

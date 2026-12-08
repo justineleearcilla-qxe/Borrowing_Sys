@@ -1,4 +1,4 @@
-import { Prisma, ReservationStatus } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { ApiError } from "../utils/http";
 import {
@@ -13,13 +13,11 @@ export const PENDING_HOLD_MS = PENDING_HOLD_DAYS * DAY_MS;
 
 type HoldReader = Pick<
   Prisma.TransactionClient,
-  "loan" | "reservation" | "waitlistEntry"
+  "loan"
 >;
 
 export interface HoldOptions {
   excludeLoanId?: number;
-  excludeReservationId?: number;
-  excludeWaitlistId?: number;
   client?: HoldReader;
   now?: Date;
 }
@@ -37,12 +35,9 @@ export function pendingHoldCutoff(now: Date = new Date()): Date {
 }
 
 /**
- * The shared conflict engine: who is holding what over the requested date
- * window. Pending requests stop holding capacity exactly three days after
- * submission; approved and active loans continue to hold their date window.
+ * Pending requests hold capacity for three days; approved and active loans
+ * continue to hold their date window.
  */
-const HOLDING_RESERVATIONS: ReservationStatus[] = ["APPROVED"];
-
 /** A single unit's contribution to an occupied date range. */
 export interface HoldRecord {
   quantity: number;
@@ -57,7 +52,7 @@ export interface Hold {
 
 /**
  * How many units are already spoken for over the requested date window,
- * split into overlapping reservations, loans and active waitlist offers.
+ * split into overlapping loan requests and checked-out loans.
  */
 export async function measureHold(
   itemId: number,
@@ -68,23 +63,7 @@ export async function measureHold(
   const client = options.client ?? prisma;
   const now = options.now ?? new Date();
   const pendingCutoff = pendingHoldCutoff(now);
-  const [reservations, loans, offers] = await Promise.all([
-    client.reservation.findMany({
-      where: {
-        itemId,
-        OR: [
-          { status: { in: HOLDING_RESERVATIONS } },
-          { status: "PENDING", createdAt: { gt: pendingCutoff } },
-        ],
-        ...(options.excludeReservationId
-          ? { id: { not: options.excludeReservationId } }
-          : {}),
-        reservationDate: { lt: end },
-        returnDate: { gte: start },
-      },
-      select: { quantity: true, returnDate: true },
-    }),
-    client.loan.findMany({
+  const loans = await client.loan.findMany({
       where: {
         itemId,
         OR: [
@@ -106,38 +85,14 @@ export async function measureHold(
         ...(options.excludeLoanId ? { id: { not: options.excludeLoanId } } : {}),
       },
       select: { quantity: true, returnDate: true, status: true },
-    }),
-    client.waitlistEntry.findMany({
-      where: {
-        itemId,
-        status: "OFFERED",
-        offerExpiresAt: { gt: now },
-        ...(options.excludeWaitlistId
-          ? { id: { not: options.excludeWaitlistId } }
-          : {}),
-        wantedDate: { lt: end },
-        wantedReturn: { gte: start },
-      },
-      select: { quantity: true, wantedReturn: true },
-    }),
-  ]);
+    });
 
   const records: HoldRecord[] = [
-    ...reservations.map((r) => ({
-      quantity: r.quantity,
-      returnDate: r.returnDate,
-      returnKnown: true,
-    })),
     ...loans.map((l) => ({
       quantity: l.quantity,
       returnDate: l.returnDate,
       returnKnown:
         l.status !== "OVERDUE" && l.returnDate.getTime() > now.getTime(),
-    })),
-    ...offers.map((o) => ({
-      quantity: o.quantity,
-      returnDate: o.wantedReturn,
-      returnKnown: true,
     })),
   ];
   return { records, units: records.reduce((sum, r) => sum + r.quantity, 0) };

@@ -7,9 +7,7 @@ import { ApiError } from "../utils/http";
 
 const CODE_TTL_MS = 5 * 60 * 1000;
 
-type CodeTarget =
-  | { loanId: number; reservationId?: never }
-  | { reservationId: number; loanId?: never };
+type CodeTarget = { loanId: number };
 
 function hashCode(
   code: string,
@@ -17,7 +15,7 @@ function hashCode(
   action: DeskCodeAction,
   target: CodeTarget,
 ): string {
-  const targetKey = "loanId" in target ? `loan:${target.loanId}` : `reservation:${target.reservationId}`;
+  const targetKey = `loan:${target.loanId}`;
   return createHmac("sha256", env.JWT_SECRET)
     .update(`${userId}:${action}:${targetKey}:${code}`)
     .digest("hex");
@@ -36,45 +34,25 @@ async function issueCode(
   target: CodeTarget,
 ): Promise<{ code: string; expiresAt: Date }> {
   return prisma.$transaction(async (tx) => {
-    if ("loanId" in target) {
-      const candidate = await tx.loan.findUnique({ where: { id: target.loanId } });
-      if (!candidate || candidate.userId !== userId) {
-        throw new ApiError(404, "Request not found");
-      }
-      await lockItemForHold(tx, candidate.itemId);
-      await tx.$queryRaw`SELECT "id" FROM "Loan" WHERE "id" = ${target.loanId} FOR UPDATE`;
-      const loan = await tx.loan.findUnique({ where: { id: target.loanId } });
-      if (!loan || loan.userId !== userId) throw new ApiError(404, "Request not found");
-      const allowed =
+    const candidate = await tx.loan.findUnique({ where: { id: target.loanId } });
+    if (!candidate || candidate.userId !== userId) {
+      throw new ApiError(404, "Request not found");
+    }
+    await lockItemForHold(tx, candidate.itemId);
+    await tx.$queryRaw`SELECT "id" FROM "Loan" WHERE "id" = ${target.loanId} FOR UPDATE`;
+    const loan = await tx.loan.findUnique({ where: { id: target.loanId } });
+    if (!loan || loan.userId !== userId) throw new ApiError(404, "Request not found");
+    const allowed =
+      action === "CHECKOUT"
+        ? loan.status === "APPROVED"
+        : loan.status === "BORROWED" || loan.status === "OVERDUE";
+    if (!allowed) {
+      throw new ApiError(
+        409,
         action === "CHECKOUT"
-          ? loan.status === "APPROVED"
-          : loan.status === "BORROWED" || loan.status === "OVERDUE";
-      if (!allowed) {
-        throw new ApiError(
-          409,
-          action === "CHECKOUT"
-            ? "Only approved requests can generate a pickup code"
-            : "Only borrowed or overdue loans can generate a return code",
-        );
-      }
-    } else {
-      const candidate = await tx.reservation.findUnique({
-        where: { id: target.reservationId },
-      });
-      if (!candidate || candidate.userId !== userId) {
-        throw new ApiError(404, "Reservation not found");
-      }
-      await lockItemForHold(tx, candidate.itemId);
-      await tx.$queryRaw`SELECT "id" FROM "Reservation" WHERE "id" = ${target.reservationId} FOR UPDATE`;
-      const reservation = await tx.reservation.findUnique({
-        where: { id: target.reservationId },
-      });
-      if (!reservation || reservation.userId !== userId) {
-        throw new ApiError(404, "Reservation not found");
-      }
-      if (action !== "CHECKOUT" || reservation.status !== "APPROVED") {
-        throw new ApiError(409, "Only approved reservations can generate a pickup code");
-      }
+          ? "Only approved requests can generate a pickup code"
+          : "Only borrowed or overdue loans can generate a return code",
+      );
     }
 
     const now = new Date();
@@ -110,13 +88,6 @@ export function issueLoanDeskCode(
   action: DeskCodeAction,
 ): Promise<{ code: string; expiresAt: Date }> {
   return issueCode(userId, action, { loanId });
-}
-
-export function issueReservationDeskCode(
-  userId: number,
-  reservationId: number,
-): Promise<{ code: string; expiresAt: Date }> {
-  return issueCode(userId, "CHECKOUT", { reservationId });
 }
 
 export async function consumeDeskCode(

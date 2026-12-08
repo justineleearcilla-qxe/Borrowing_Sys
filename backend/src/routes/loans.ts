@@ -18,7 +18,6 @@ import {
   pendingHoldCutoff,
 } from "../services/hold";
 import { sendMail } from "../services/mailer";
-import { releaseSlot } from "../services/waitlist";
 import { ApiError, asyncHandler } from "../utils/http";
 import { sanitizeUser } from "../utils/serialize";
 import { asAnyDate, asInt, reqStr } from "../utils/validate";
@@ -294,7 +293,6 @@ router.delete(
       });
       return updated;
     });
-    await releaseSlot(loan.itemId);
     res.json(updated);
   }),
 );
@@ -382,7 +380,6 @@ router.patch(
     });
 
     if (decision.expired) {
-      await releaseSlot(request.itemId);
       throw new ApiError(
         409,
         "This pending request expired after three days and can no longer be approved.",
@@ -391,7 +388,6 @@ router.patch(
 
     const updated = decision.loan;
     const status = updated.status;
-    if (action === "reject") await releaseSlot(request.itemId);
     await sendMail(
       updated.user.email,
       action === "approve"
@@ -578,7 +574,6 @@ router.patch(
     });
 
     // The unit is back - anyone waiting for a window on it can be offered.
-    await releaseSlot(loan.itemId);
     if (result.penalty) {
       await sendMail(
         result.penalty.user.email,

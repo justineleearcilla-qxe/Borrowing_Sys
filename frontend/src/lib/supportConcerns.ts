@@ -15,7 +15,7 @@ export const concernCategoryOptions: Array<{
   label: string;
 }> = [
   { value: "ACCOUNT", label: "Account access" },
-  { value: "BORROWING", label: "Borrowing or reservation" },
+  { value: "BORROWING", label: "Borrowing" },
   { value: "EQUIPMENT", label: "Equipment" },
   { value: "OTHER", label: "Other" },
 ];

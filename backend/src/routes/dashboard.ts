@@ -61,7 +61,7 @@ async function adminDashboard() {
     status: 'AVAILABLE' as const,
     availableQuantity: { lte: prisma.item.fields.lowStockThreshold },
   }
-  const [totalItems, totalUsers, totalCategories, pendingRequests, borrowedCount, overdueCount, pendingQueue, dueLoans, pendingReservations, loans, historyLoans, lowStockCount, lowStock] =
+  const [totalItems, totalUsers, totalCategories, pendingRequests, borrowedCount, overdueCount, pendingQueue, dueLoans, loans, historyLoans, lowStockCount, lowStock] =
     await Promise.all([
       prisma.item.count(),
       prisma.user.count(),
@@ -82,12 +82,6 @@ async function adminDashboard() {
         },
         include: { user: true, item: { include: { category: true } } },
         orderBy: { returnDate: 'asc' },
-        take: 5,
-      }),
-      prisma.reservation.findMany({
-        where: { status: 'PENDING' },
-        include: { user: true, item: { include: { category: true } } },
-        orderBy: { createdAt: 'asc' },
         take: 5,
       }),
       prisma.loan.findMany({
@@ -152,10 +146,6 @@ async function adminDashboard() {
     overdueCount,
     pendingQueue: pendingQueue.map(({ user, ...l }) => ({ ...l, user: sanitizeUser(user) })),
     dueLoans: dueLoans.map(({ user, ...l }) => ({ ...l, user: sanitizeUser(user) })),
-    pendingReservations: pendingReservations.map(({ user, ...reservation }) => ({
-      ...reservation,
-      user: sanitizeUser(user),
-    })),
     categoryBreakdown,
     borrowingHistory,
     lowStockCount,

@@ -1,7 +1,6 @@
 import { prisma } from '../lib/prisma'
 import { sendMail } from './mailer'
 import { lockItemForHold, pendingHoldCutoff } from './hold'
-import { expireStaleOffers, releaseSlot } from './waitlist'
 import {
   applyCreditPenalty,
   CREDITS_PER_PENALTY_POINT,
@@ -10,9 +9,6 @@ import {
 
 const REMINDER_WINDOW_HOURS = 48
 const PICKUP_TIME_ZONE = 'Asia/Manila'
-// A reservation that is not collected this long after its reserved pickup
-// date is released back into the pool.
-const RESERVATION_GRACE_DAYS = 1
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Current school calendar date, represented as a UTC date-only value. */
@@ -35,58 +31,6 @@ export function schoolDateCutoff(now: Date = new Date()): Date {
     throw new Error(`Could not determine current date in ${PICKUP_TIME_ZONE}`)
   }
   return new Date(Date.UTC(year, month - 1, day))
-}
-
-/** Expires stale pending reservations and reservations past their pickup grace. */
-export async function expireStaleReservations(now: Date = new Date()): Promise<number> {
-  const pendingCutoff = pendingHoldCutoff(now)
-  const pickupCutoff = new Date(now.getTime() - RESERVATION_GRACE_DAYS * DAY_MS)
-  const candidates = await prisma.reservation.findMany({
-    where: {
-      status: { in: ['PENDING', 'APPROVED'] },
-      OR: [
-        { status: 'PENDING', createdAt: { lte: pendingCutoff } },
-        { reservationDate: { lt: pickupCutoff } },
-      ],
-    },
-    select: { itemId: true },
-    distinct: ['itemId'],
-  })
-  if (candidates.length === 0) return 0
-
-  let expiredCount = 0
-  const itemIds = candidates.map((r) => r.itemId).sort((a, b) => a - b)
-  for (const itemId of itemIds) {
-    const count = await prisma.$transaction(async (tx) => {
-      await lockItemForHold(tx, itemId)
-      const stalePending = await tx.reservation.updateMany({
-        where: {
-          itemId,
-          status: 'PENDING',
-          createdAt: { lte: pendingCutoff },
-        },
-        data: {
-          status: 'EXPIRED',
-          remarks: 'Automatically expired after three days without a decision.',
-        },
-      })
-      const missedPickup = await tx.reservation.updateMany({
-        where: {
-          itemId,
-          status: { in: ['PENDING', 'APPROVED'] },
-          reservationDate: { lt: pickupCutoff },
-        },
-        data: {
-          status: 'EXPIRED',
-          remarks: 'Automatically expired after the pickup grace period.',
-        },
-      })
-      return stalePending.count + missedPickup.count
-    })
-    expiredCount += count
-    if (count > 0) await releaseSlot(itemId)
-  }
-  return expiredCount
 }
 
 /** Pending loan requests automatically release their date hold after 72 hours. */
@@ -118,7 +62,6 @@ export async function expireStalePendingLoans(now: Date = new Date()): Promise<n
       return expired.count
     })
     expiredCount += count
-    if (count > 0) await releaseSlot(itemId)
   }
   return expiredCount
 }
@@ -176,7 +119,6 @@ export async function expireApprovedLoanIfMissedPickup(
   })
   if (!expired) return false
 
-  await releaseSlot(candidate.itemId)
   await sendMail(
     expired.user.email,
     'Approved request expired after missed pickup',
@@ -247,13 +189,11 @@ export async function markBorrowedLoanOverdueIfDue(
   return true
 }
 
-export async function runMaintenanceSweep(): Promise<{ flagged: number; reminded: number; expired: number; loansExpired: number; missedPickupsExpired: number; offersExpired: number }> {
+export async function runMaintenanceSweep(): Promise<{ flagged: number; reminded: number; loansExpired: number; missedPickupsExpired: number }> {
   const now = new Date()
 
-  const expired = await expireStaleReservations(now)
   const loansExpired = await expireStalePendingLoans(now)
   const missedPickupsExpired = await expireUncollectedApprovedLoans(now)
-  const offersExpired = await expireStaleOffers(now)
 
   const overdueCutoff = schoolDateCutoff(now)
   const dueLoans = await prisma.loan.findMany({
@@ -281,10 +221,10 @@ export async function runMaintenanceSweep(): Promise<{ flagged: number; reminded
     await prisma.loan.update({ where: { id: loan.id }, data: { reminderSentAt: new Date() } })
   }
 
-  if (flagged || reminders.length || expired || loansExpired || missedPickupsExpired || offersExpired) {
+  if (flagged || reminders.length || loansExpired || missedPickupsExpired) {
     console.log(
-      `[cron] flagged ${flagged} overdue, sent ${reminders.length} reminders, expired ${expired} reservations, ${loansExpired} stale pending loans, ${missedPickupsExpired} missed pickups, and ${offersExpired} waitlist offers`,
+      `[cron] flagged ${flagged} overdue, sent ${reminders.length} reminders, expired ${loansExpired} stale pending loans, and ${missedPickupsExpired} missed pickups`,
     )
   }
-  return { flagged, reminded: reminders.length, expired, loansExpired, missedPickupsExpired, offersExpired }
+  return { flagged, reminded: reminders.length, loansExpired, missedPickupsExpired }
 }

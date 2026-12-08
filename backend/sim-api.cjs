@@ -60,6 +60,8 @@ async function main() {
     ok('health body {ok:true}', r.data && r.data.ok === true, JSON.stringify(r.data))
     const nf = await req('GET', '/does-not-exist')
     eq('unknown route -> 404', nf.status, 404)
+    eq('retired reservations route -> 404', (await req('GET', '/reservations')).status, 404)
+    eq('retired waitlist route -> 404', (await req('GET', '/waitlist')).status, 404)
     const bad = await req('POST', '/auth/login', { rawBody: '{not json' })
     eq('malformed JSON body -> 400', bad.status, 400)
     has('malformed JSON message', bad.data && bad.data.message, 'Invalid JSON')
@@ -336,124 +338,6 @@ async function main() {
     eq('merged quantity = 2', merged.data && merged.data.loans[0].quantity, 2)
   }
 
-  // ================= RESERVATIONS =================
-  S('reservations')
-  {
-    const TOTAL = (await req('GET', `/items/${testItemId}`)).data.totalQuantity
-    const good = await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, quantity: 1, reservationDate: dstr(10), pickupTime: '09:00', returnDate: dstr(12), purpose: 'Sim reservation' } })
-    eq('POST /reservations -> 201', good.status, 201)
-    eq('reservation PENDING', good.data && good.data.status, 'PENDING')
-    const resId = good.data && good.data.id
-
-    eq('reservation past date -> 400', (await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, reservationDate: dstr(-2), returnDate: dstr(1), purpose: 'Past resv test' } })).status, 400)
-    eq('reservation return <= pickup -> 400', (await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, reservationDate: dstr(3), returnDate: dstr(2), purpose: 'Range resv test' } })).status, 400)
-    eq('reservation beyond 180d horizon -> 400', (await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, reservationDate: dstr(200), returnDate: dstr(202), purpose: 'Horizon resv test' } })).status, 400)
-    eq('reservation short purpose -> 400', (await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, reservationDate: dstr(3), returnDate: dstr(4), purpose: 'x' } })).status, 400)
-    eq('reservation bad time -> 400', (await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, reservationDate: dstr(3), pickupTime: '25:99', returnDate: dstr(4), purpose: 'Bad time resv' } })).status, 400)
-    eq('reservation unknown item -> 404', (await req('POST', '/reservations', { token: stu, body: { itemId: 999999, reservationDate: dstr(3), returnDate: dstr(4), purpose: 'Unknown resv test' } })).status, 404)
-    eq('reservation retired item -> 409', (await req('POST', '/reservations', { token: stu, body: { itemId: itemsByCode['EQ-5004'], reservationDate: dstr(3), returnDate: dstr(4), purpose: 'Retired resv test' } })).status, 409)
-    eq('reservation qty > total -> 409', (await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, quantity: TOTAL + 1, reservationDate: dstr(20), returnDate: dstr(21), purpose: 'Over qty resv test' } })).status, 409)
-
-    const fill = await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, quantity: TOTAL, reservationDate: dstr(15), returnDate: dstr(17), purpose: 'Conflict fill resv' } })
-    eq('fill window reservation -> 201', fill.status, 201)
-    const conflict = await req('POST', '/reservations', { token: fac, body: { itemId: testItemId, quantity: 1, reservationDate: dstr(16), returnDate: dstr(18), purpose: 'Conflict resv test' } })
-    eq('overlapping reservation -> 409', conflict.status, 409)
-    has('conflict message offers next available date', conflict.data && conflict.data.message, 'Next available date')
-    // release the fill window again
-    await req('PATCH', `/reservations/${fill.data.id}/cancel`, { token: stu })
-
-    const mine = await req('GET', '/reservations/mine', { token: stu })
-    eq('GET /reservations/mine -> 200', mine.status, 200)
-    ok('mine contains created reservation', Array.isArray(mine.data) && mine.data.some((r) => r.id === resId))
-    eq('GET /reservations as student -> 403', (await req('GET', '/reservations', { token: stu })).status, 403)
-    eq('GET /reservations as faculty (staff) -> 200', (await req('GET', '/reservations', { token: fac })).status, 200)
-    const listAdmin = await req('GET', '/reservations', { token: admin })
-    eq('GET /reservations as admin -> 200', listAdmin.status, 200)
-    ok('staff reservation list includes user', !!(listAdmin.data && listAdmin.data[0] && listAdmin.data[0].user))
-
-    eq('cancel other user reservation -> 404', (await req('PATCH', `/reservations/${resId}/cancel`, { token: fac })).status, 404)
-    const cancel = await req('PATCH', `/reservations/${resId}/cancel`, { token: stu })
-    eq('cancel own pending reservation -> 200', cancel.status, 200)
-    eq('reservation CANCELLED', cancel.data && cancel.data.status, 'CANCELLED')
-    eq('cancel non-pending -> 409', (await req('PATCH', `/reservations/${resId}/cancel`, { token: stu })).status, 409)
-
-    const r2 = await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, quantity: 1, reservationDate: dstr(30), pickupTime: '11:30', returnDate: dstr(31), purpose: 'Sim pickup reservation' } })
-    const r2id = r2.data.id
-    eq('reservation decide as student -> 403', (await req('PATCH', `/reservations/${r2id}/decide`, { token: stu, body: { action: 'approve' } })).status, 403)
-    eq('reservation decide bad action -> 400', (await req('PATCH', `/reservations/${r2id}/decide`, { token: admin, body: { action: 'nope' } })).status, 400)
-    const appr = await req('PATCH', `/reservations/${r2id}/decide`, { token: admin, body: { action: 'approve' } })
-    eq('staff approve reservation -> 200', appr.status, 200)
-    eq('reservation APPROVED', appr.data && appr.data.status, 'APPROVED')
-    const stockBefore = (await req('GET', `/items/${testItemId}`)).data.availableQuantity
-    const pick = await req('PATCH', `/reservations/${r2id}/pickup`, { token: admin })
-    eq('pickup approved reservation -> 200', pick.status, 200)
-    ok('pickup returns loan + reservation', !!(pick.data && pick.data.loan && pick.data.reservation))
-    eq('reservation COMPLETED after pickup', pick.data && pick.data.reservation.status, 'COMPLETED')
-    eq('pickup loan is BORROWED', pick.data && pick.data.loan && pick.data.loan.status, 'BORROWED')
-    eq('pickup decrements stock', (await req('GET', `/items/${testItemId}`)).data.availableQuantity, stockBefore - 1)
-    eq('pickup non-approved -> 409', (await req('PATCH', `/reservations/${r2id}/pickup`, { token: admin })).status, 409)
-  }
-
-  // ================= WAITLIST =================
-  S('waitlist')
-  {
-    const TOTAL = (await req('GET', `/items/${testItemId}`)).data.totalQuantity
-    const fill = await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, quantity: TOTAL, reservationDate: dstr(20), returnDate: dstr(22), purpose: 'Waitlist fill resv' } })
-    eq('prep fill reservation -> 201', fill.status, 201)
-
-    const join = await req('POST', '/waitlist', { token: fac, body: { itemId: testItemId, quantity: 1, wantedDate: dstr(20), pickupTime: '10:00', wantedReturn: dstr(22), purpose: 'Sim waitlist join' } })
-    eq('POST /waitlist -> 201', join.status, 201)
-    eq('waitlist position 1', join.data && join.data.position, 1)
-    const entryId = join.data && join.data.id
-
-    eq('duplicate join -> 409', (await req('POST', '/waitlist', { token: fac, body: { itemId: testItemId, quantity: 1, wantedDate: dstr(20), wantedReturn: dstr(22), purpose: 'Duplicate join' } })).status, 409)
-    eq('join for free window -> 409', (await req('POST', '/waitlist', { token: stu, body: { itemId: testItemId, quantity: 1, wantedDate: dstr(40), wantedReturn: dstr(41), purpose: 'Free window join' } })).status, 409)
-    eq('waitlist unknown item -> 404', (await req('POST', '/waitlist', { token: stu, body: { itemId: 999999, wantedDate: dstr(1), wantedReturn: dstr(2), purpose: 'Unknown waitlist' } })).status, 404)
-
-    const mineStu = await req('GET', '/waitlist/mine', { token: stu })
-    eq('GET /waitlist/mine -> 200', mineStu.status, 200)
-    const mineFac = await req('GET', '/waitlist/mine', { token: fac })
-    ok('waitlist mine shows WAITING entry', Array.isArray(mineFac.data) && mineFac.data.some((e) => e.id === entryId && e.status === 'WAITING'))
-    eq('wrong user cannot claim WAITING -> 404', (await req('POST', `/waitlist/${entryId}/claim`, { token: stu })).status, 404)
-    eq('claim while WAITING -> 409', (await req('POST', `/waitlist/${entryId}/claim`, { token: fac })).status, 409)
-    eq('leave missing entry -> 404', (await req('PATCH', '/waitlist/999999/leave', { token: fac })).status, 404)
-
-    // Free the held window -> the entry should be OFFERED and a notification sent.
-    await req('PATCH', `/reservations/${fill.data.id}/cancel`, { token: stu })
-    const offered = await req('GET', '/waitlist/mine', { token: fac })
-    ok('window freed -> entry OFFERED', Array.isArray(offered.data) && offered.data.some((e) => e.id === entryId && e.status === 'OFFERED'))
-
-    // notifications for the offer
-    const notes = await req('GET', '/notifications', { token: fac })
-    eq('GET /notifications -> 200', notes.status, 200)
-    const offerNote = Array.isArray(notes.data) && notes.data.find((n) => n.type === 'WAITLIST_OFFER')
-    ok('waitlist offer notification created', !!offerNote)
-    eq('GET /notifications no token -> 401', (await req('GET', '/notifications')).status, 401)
-    if (offerNote) {
-      const one = await req('PATCH', `/notifications/${offerNote.id}/read`, { token: fac })
-      eq('mark one notification read -> 200', one.status, 200)
-    }
-    eq('mark missing notification -> 404', (await req('PATCH', '/notifications/999999/read', { token: fac })).status, 404)
-    const allRead = await req('PATCH', '/notifications/read', { token: fac })
-    eq('mark all read -> 200', allRead.status, 200)
-
-    // claim the offer
-    const claim = await req('POST', `/waitlist/${entryId}/claim`, { token: fac })
-    eq('claim OFFERED -> 201', claim.status, 201)
-    eq('claim creates PENDING reservation', claim.data && claim.data.status, 'PENDING')
-    eq('claim again -> 409', (await req('POST', `/waitlist/${entryId}/claim`, { token: fac })).status, 409)
-    if (claim.data) await req('PATCH', `/reservations/${claim.data.id}/cancel`, { token: fac })
-
-    // leave flow on a fresh taken window
-    const fill2 = await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, quantity: TOTAL, reservationDate: dstr(45), returnDate: dstr(46), purpose: 'Leave fill resv' } })
-    const join2 = await req('POST', '/waitlist', { token: stu, body: { itemId: testItemId, quantity: 1, wantedDate: dstr(45), wantedReturn: dstr(46), purpose: 'Sim waitlist leave' } })
-    eq('second join -> 201', join2.status, 201)
-    const leave = await req('PATCH', `/waitlist/${join2.data.id}/leave`, { token: stu })
-    eq('leave waitlist -> 200', leave.status, 200)
-    eq('left entry CANCELLED', leave.data && leave.data.status, 'CANCELLED')
-    await req('PATCH', `/reservations/${fill2.data.id}/cancel`, { token: stu })
-  }
-
   // ================= CREDITS =================
   S('credits')
   {
@@ -482,7 +366,7 @@ async function main() {
     eq('GET /dashboard admin -> 200', a.status, 200)
     eq('admin dashboard role ADMIN', a.data && a.data.role, 'ADMIN')
     ok('admin dashboard totals present', !!(a.data && typeof a.data.totalItems === 'number' && typeof a.data.totalUsers === 'number'))
-    ok('admin dashboard queues and borrowed categories present', !!(a.data && Array.isArray(a.data.pendingQueue) && Array.isArray(a.data.dueLoans) && Array.isArray(a.data.pendingReservations) && Array.isArray(a.data.categoryBreakdown)))
+    ok('admin dashboard queues and borrowed categories present', !!(a.data && Array.isArray(a.data.pendingQueue) && Array.isArray(a.data.dueLoans) && Array.isArray(a.data.categoryBreakdown)))
     ok('admin dashboard has six months of borrowing history', !!(a.data && Array.isArray(a.data.borrowingHistory) && a.data.borrowingHistory.length === 6 && a.data.borrowingHistory.every((entry) => /^\d{4}-\d{2}$/.test(entry.month) && typeof entry.units === 'number')))
     ok('admin dashboard low-stock count and list present', !!(a.data && typeof a.data.lowStockCount === 'number' && Array.isArray(a.data.lowStock)))
     eq('GET /dashboard no token -> 401', (await req('GET', '/dashboard')).status, 401)
@@ -525,8 +409,6 @@ async function main() {
     const l = await req('POST', '/loans', { token: stu, body: { itemId: testItemId, quantity: 1, purpose: 'Suspended loan', dateNeeded: dstr(1), returnDate: dstr(3) } })
     eq('suspended: POST /loans -> 403', l.status, 403)
     has('suspended loan message mentions credits', l.data && l.data.message, 'credits')
-    eq('suspended: POST /reservations -> 403', (await req('POST', '/reservations', { token: stu, body: { itemId: testItemId, reservationDate: dstr(3), returnDate: dstr(4), purpose: 'Suspended resv' } })).status, 403)
-    eq('suspended: POST /waitlist -> 403', (await req('POST', '/waitlist', { token: stu, body: { itemId: testItemId, wantedDate: dstr(3), wantedReturn: dstr(4), purpose: 'Suspended waitlist' } })).status, 403)
     eq('suspended: POST /loans/batch -> 403', (await req('POST', '/loans/batch', { token: stu, body: { purpose: 'Suspended batch', dateNeeded: dstr(1), returnDate: dstr(3), items: [{ itemId: testItemId, quantity: 1 }] } })).status, 403)
 
     await prisma.user.update({ where: { id: stuId }, data: { penaltyPoints: 0, isBlacklisted: true } })
@@ -553,12 +435,8 @@ async function cleanup() {
   if (userIds.length) {
     await prisma.loan.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.notification.deleteMany({ where: { userId: { in: userIds } } })
-    await prisma.waitlistEntry.deleteMany({ where: { userId: { in: userIds } } })
-    await prisma.reservation.deleteMany({ where: { userId: { in: userIds } } })
   }
   if (itemIds.length) {
-    await prisma.waitlistEntry.deleteMany({ where: { itemId: { in: itemIds } } })
-    await prisma.reservation.deleteMany({ where: { itemId: { in: itemIds } } })
     await prisma.item.deleteMany({ where: { id: { in: itemIds } } })
   }
   if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } })

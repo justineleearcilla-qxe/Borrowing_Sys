@@ -12,7 +12,7 @@ export const OVERDUE_RETURN_PENALTY_POINTS = 2;
 export const BLACKLIST_THRESHOLD = 6;
 export type CreditPenaltyReason = "MISSED_PICKUP" | "OVERDUE_RETURN";
 
-/** Below this score a borrower cannot create reservations or join waitlists. */
+/** Below this score a borrower cannot submit new borrowing requests. */
 export const SUSPEND_BELOW_CREDITS = 50;
 
 export type CreditTierKey =
@@ -76,7 +76,6 @@ export const CREDIT_TIERS: CreditTier[] = [
     privileges: [
       "Borrow any equipment with no restrictions",
       "Full quantity limits on every item",
-      "Standard waitlist access",
     ],
   },
   {
@@ -116,8 +115,6 @@ export const CREDIT_TIERS: CreditTier[] = [
     description:
       "Your credits are below the borrowing minimum. Contact the equipment office to review your account.",
     privileges: [
-      "Cannot create reservations",
-      "Cannot join waitlists",
       "New borrowing requests are blocked",
       "Contact the equipment desk to review access",
     ],

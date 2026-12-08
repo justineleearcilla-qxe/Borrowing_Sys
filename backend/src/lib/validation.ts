@@ -112,26 +112,6 @@ export const DecideLoanSchema = z.object({
 }).strict();
 
 /**
- * PATCH /api/reservations/:id/decide
- */
-export const DecideReservationSchema = z.object({
-  action: z.enum(['approve', 'reject']),
-  remarks: z.string().max(300, 'Remarks must be 300 characters or fewer').optional().nullable(),
-}).strict();
-
-/**
- * POST /api/reservations
- */
-export const CreateReservationSchema = z.object({
-  itemId: z.coerce.number().int().positive(),
-  quantity: z.coerce.number().int().min(1).max(500).default(1),
-  reservationDate: z.string().date(),
-  pickupTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Pickup time must be a valid 24-hour time (HH:MM)').optional().nullable(),
-  returnDate: z.string().date(),
-  purpose: purposeSchema,
-}).strict();
-
-/**
  * POST /api/items
  */
 export const CreateItemSchema = z.object({
