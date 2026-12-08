@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { useAuth } from "../context/AuthContext";
@@ -16,18 +16,6 @@ export default function Login() {
   const googleClientId =
     (import.meta as unknown as { env: Record<string, string> }).env
       .VITE_GOOGLE_CLIENT_ID?.trim() ?? "";
-  const [googleButtonWidth, setGoogleButtonWidth] = useState(() =>
-    Math.min(400, Math.max(220, window.innerWidth - 64)),
-  );
-
-  useEffect(() => {
-    function updateGoogleButtonWidth() {
-      setGoogleButtonWidth(Math.min(400, Math.max(220, window.innerWidth - 64)));
-    }
-
-    window.addEventListener("resize", updateGoogleButtonWidth);
-    return () => window.removeEventListener("resize", updateGoogleButtonWidth);
-  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -136,9 +124,9 @@ export default function Login() {
         </div>
         {googleClientId ? (
           <div
-            className={`mx-auto rounded-full${busy ? " pointer-events-none opacity-60" : ""}`}
+            className={`flex w-full items-center justify-center [&_iframe]:!rounded-none${busy ? " pointer-events-none opacity-60" : ""}`}
             aria-busy={busy}
-            style={{ width: googleButtonWidth }}
+            style={{ colorScheme: "light" }}
           >
             <GoogleOAuthProvider clientId={googleClientId}>
               <GoogleLogin
@@ -147,8 +135,7 @@ export default function Login() {
                 text="signin_with"
                 theme="filled_black"
                 size="large"
-                shape="pill"
-                width={Math.max(200, googleButtonWidth - 20)}
+                shape="rectangular"
               />
             </GoogleOAuthProvider>
           </div>
